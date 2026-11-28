@@ -196,6 +196,42 @@ def _make_borosilicate_glass_material(name: str = "BorosilicateGlass") -> bpy.ty
     return mat
 
 
+def _make_metal_material(name: str, base_rgb: tuple[float, float, float], *, roughness: float = 0.22) -> bpy.types.Material:
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    bsdf.inputs["Base Color"].default_value = (*base_rgb, 1.0)
+    bsdf.inputs["Metallic"].default_value = 0.96
+    bsdf.inputs["Roughness"].default_value = float(roughness)
+    return mat
+
+
+def _build_revolved_mesh(name: str, s_vals: np.ndarray, r_vals: np.ndarray, origin_xyz, axis_xyz, mat: bpy.types.Material, *, n_phi: int = 36) -> bpy.types.Object:
+    """Create a smooth surface of revolution along `axis_xyz` from `(s_vals, r_vals)` (for borosilicate glass barbs)."""
+    orig = np.asarray(origin_xyz, dtype=np.float64)
+    ax = np.asarray(axis_xyz, dtype=np.float64)
+    ax = ax / max(float(np.linalg.norm(ax)), 1e-12)
+    ref = np.array([1.0, 0.0, 0.0]) if abs(ax[0]) < 0.8 else np.array([0.0, 1.0, 0.0])
+    e1 = ref - np.dot(ref, ax) * ax
+    e1 /= np.linalg.norm(e1)
+    e2 = np.cross(ax, e1)
+    phis = np.linspace(0.0, 2.0 * math.pi, n_phi, endpoint=False)
+    verts = []
+    for s, r in zip(s_vals, r_vals):
+        c = orig + float(s) * ax
+        for ph in phis:
+            verts.append(c + float(r) * (math.cos(ph) * e1 + math.sin(ph) * e2))
+    tris = []
+    n_s = len(s_vals)
+    for i in range(n_s - 1):
+        for j in range(n_phi):
+            jn = (j + 1) % n_phi
+            a, b, c_i, d = i * n_phi + j, i * n_phi + jn, (i + 1) * n_phi + j, (i + 1) * n_phi + jn
+            tris.append((a, c_i, d))
+            tris.append((a, d, b))
+    return _create_mesh_object(name, np.asarray(verts), np.asarray(tris, dtype=np.int32), mat, smooth=True)
+
+
 def _create_mesh_object(name: str, V: np.ndarray, F: np.ndarray, mat: bpy.types.Material, *, offset_xyz=(0.0, 0.0, 0.0), smooth: bool = True) -> bpy.types.Object:
     mesh = bpy.data.meshes.new(name + "Mesh")
     V_off = np.asarray(V, dtype=np.float64) + np.asarray(offset_xyz, dtype=np.float64)[None, :]
@@ -314,6 +350,108 @@ def render_hero_scene(scene_name: str, cache_npz: Path, out_dir: Path, *, width:
             bpy.context.scene.render.filepath = str(out_dir / f"{scene_name}_4k_keyframe.png") if keyframe_only else str(frames_dir / f"frame_{out_i:04d}.png")
             bpy.ops.render.render(write_still=True)
 
+    elif scene_name == "hero5":
+        # Large-Scale 12x12 C1 Woven Cloth + 28-Elem Amber Hollow Drawstring + Heavy Brushed Brass Sphere Payload!
+        _setup_studio_world_and_lights(floor_z=-0.13, target_xyz=(0.0, 0.0, 0.040), scale=1.15)
+        _setup_camera((0.40, -0.50, 0.34), (0.0, 0.0, 0.042), lens_mm=46.0)
+        m_rod = _make_latex_material("Hero5DrawstringAmber", (0.92, 0.48, 0.08))
+        m_sh = _make_cloth_material("Hero5WovenRoyalCloth")
+        # Rich royal-indigo / sapphire velvet sheen to contrast gleaming brushed brass sphere!
+        for n in m_sh.node_tree.nodes:
+            if n.type == "TEX_CHECKER":
+                n.inputs["Scale"].default_value = 64.0
+                n.inputs["Color1"].default_value = (0.12, 0.24, 0.56, 1.0)
+                n.inputs["Color2"].default_value = (0.20, 0.36, 0.72, 1.0)
+        m_brass = _make_metal_material("HeavyBrassPayload", (0.92, 0.72, 0.28), roughness=0.18)
+
+        obj_r = _create_mesh_object("Drawstring28", data["rod_V"][0], data["rod_F"], m_rod)
+        obj_s = _create_mesh_object("Cloth12x12", data["shell_V"][0], data["shell_F"], m_sh)
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=32, radius=float(data["ball_radius"]), location=tuple(data["ball_centers"][0].tolist()))
+        obj_b = bpy.context.active_object
+        obj_b.name = "BrassPayloadSphere"
+        obj_b.data.polygons.foreach_set("use_smooth", [True] * len(obj_b.data.polygons))
+        obj_b.data.materials.append(m_brass)
+
+        n_tot = len(data["rod_V"])
+        f_list = [n_tot - 1] if keyframe_only else list(range(0, n_tot, frame_stride))
+        for out_i, fi in enumerate(f_list):
+            _update_mesh_vertices(obj_r, data["rod_V"][fi])
+            _update_mesh_vertices(obj_s, data["shell_V"][fi])
+            obj_b.location = tuple(data["ball_centers"][fi].tolist())
+            bpy.context.scene.render.filepath = str(out_dir / f"{scene_name}_4k_keyframe.png") if keyframe_only else str(frames_dir / f"frame_{out_i:04d}.png")
+            bpy.ops.render.render(write_still=True)
+
+    elif scene_name == "hero6":
+        # Full Borosilicate Chemistry Lab Bench: Tilted Liebig Condenser + Dual 3-Olive Glass Barbs + Retort Stand + Braided Cooling Hoses!
+        _setup_studio_world_and_lights(floor_z=0.0, target_xyz=(0.0, 0.0, 0.145), scale=1.25)
+        _setup_camera((0.02, -0.60, 0.19), (0.0, 0.0, 0.140), lens_mm=42.0)
+        m_glass = _make_borosilicate_glass_material("CondenserBorosilicate")
+        m_steel = _make_metal_material("RetortStainless", (0.72, 0.75, 0.80), roughness=0.26)
+        m_base = _make_metal_material("RetortDarkCastIron", (0.10, 0.12, 0.16), roughness=0.48)
+        m_a = _make_latex_material("CoolingHoseAmber", (0.88, 0.46, 0.06), use_strain_vc=True)
+        m_b = _make_latex_material("CoolingHoseEmerald", (0.06, 0.60, 0.48), use_strain_vc=True)
+
+        ba_orig = data["barb_a_orig"]
+        bb_orig = data["barb_b_orig"]
+        b_axis = data["barb_axis"]
+        _build_revolved_mesh("GlassBarbInlet", data["barb_s"], data["barb_r"], ba_orig, b_axis, m_glass)
+        _build_revolved_mesh("GlassBarbOutlet", data["barb_s"], data["barb_r"], bb_orig, b_axis, m_glass)
+
+        # Build tilted Borosilicate Liebig Condenser connecting directly above both 3-olive glass barbs!
+        p_mid = 0.5 * (ba_orig + bb_orig) + np.array([0.0, 0.0, 0.015])
+        c_dir = (bb_orig - ba_orig)
+        c_dir = c_dir / np.linalg.norm(c_dir)
+        from mathutils import Vector
+        c_rot = Vector(c_dir.tolist()).to_track_quat("Z", "Y").to_euler()
+        # Outer cooling jacket (borosilicate glass) + inner vapor tube + ground-glass taper ends
+        bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.0155, depth=0.185, location=tuple(p_mid.tolist()), rotation=c_rot)
+        jacket = bpy.context.active_object; jacket.data.polygons.foreach_set("use_smooth", [True]*len(jacket.data.polygons)); jacket.data.materials.append(m_glass)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=36, radius=0.0052, depth=0.255, location=tuple(p_mid.tolist()), rotation=c_rot)
+        inner = bpy.context.active_object; inner.data.polygons.foreach_set("use_smooth", [True]*len(inner.data.polygons)); inner.data.materials.append(m_glass)
+
+        # Retort stand behind condenser (cast iron base + stainless rod + bosshead + clamp arm gripping condenser center!)
+        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 0.085, 0.007))
+        r_base = bpy.context.active_object; r_base.scale = (0.14, 0.09, 0.014); r_base.data.materials.append(m_base)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=28, radius=0.0055, depth=0.31, location=(0.0, 0.085, 0.162))
+        r_rod = bpy.context.active_object; r_rod.data.polygons.foreach_set("use_smooth", [True]*len(r_rod.data.polygons)); r_rod.data.materials.append(m_steel)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=0.0042, depth=0.088, location=(0.0, 0.044, float(p_mid[2])), rotation=(math.pi / 2.0, 0.0, 0.0))
+        r_arm = bpy.context.active_object; r_arm.data.polygons.foreach_set("use_smooth", [True]*len(r_arm.data.polygons)); r_arm.data.materials.append(m_steel)
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.0175, minor_radius=0.0032, location=tuple(p_mid.tolist()), rotation=c_rot)
+        r_ring = bpy.context.active_object; r_ring.data.polygons.foreach_set("use_smooth", [True]*len(r_ring.data.polygons)); r_ring.data.materials.append(m_steel)
+
+        obj_a = _create_mesh_object("BraidedHoseA", data["Va"][0], data["Fa"], m_a)
+        obj_b = _create_mesh_object("BraidedHoseB", data["Vb"][0], data["Fb"], m_b)
+        n_tot = len(data["Va"])
+        f_list = [n_tot - 1] if keyframe_only else list(range(0, n_tot, frame_stride))
+        for out_i, fi in enumerate(f_list):
+            sa = np.maximum(data["ova"][fi], data["hpa"][fi])
+            sb = np.maximum(data["ovb"][fi], data["hpb"][fi])
+            _update_mesh_vertices(obj_a, data["Va"][fi], strain_vals=sa, strain_max=0.68, base_rgb=(0.88, 0.46, 0.06))
+            _update_mesh_vertices(obj_b, data["Vb"][fi], strain_vals=sb, strain_max=0.68, base_rgb=(0.06, 0.60, 0.48))
+            bpy.context.scene.render.filepath = str(out_dir / f"{scene_name}_4k_keyframe.png") if keyframe_only else str(frames_dir / f"frame_{out_i:04d}.png")
+            bpy.ops.render.render(write_still=True)
+
+    elif scene_name == "hero7":
+        # Exact matched-camera Cycles OptiX path-traced reference for Hero 7 3DGS Split-Screen Ablation!
+        eye = tuple(data["cam_eye"].tolist())
+        tgt = tuple(data["cam_tgt"].tolist())
+        fov_y = float(data["cam_fov_y"])
+        _setup_studio_world_and_lights(floor_z=-0.065, target_xyz=tgt, scale=0.75)
+        # Convert exact vertical FOV to Blender lens_mm (sensor_width=36mm, aspect=width/height)
+        aspect = float(width) / max(float(height), 1.0)
+        sensor_h = 36.0 / aspect
+        lens_mm = 0.5 * sensor_h / math.tan(0.5 * math.radians(fov_y))
+        _setup_camera(eye, tgt, lens_mm=lens_mm)
+        m_gt = _make_latex_material("Hero7CyclesGT", (0.86, 0.50, 0.10), use_strain_vc=True)
+        obj_gt = _create_mesh_object("Hero7KinkTube", data["V"][0], data["F"], m_gt)
+        n_tot = len(data["V"])
+        peak_i = int(np.argmax([float(o.max()) for o in data["ov"]]))
+        f_list = [peak_i] if keyframe_only else list(range(0, n_tot, frame_stride))
+        for out_i, fi in enumerate(f_list):
+            _update_mesh_vertices(obj_gt, data["V"][fi], strain_vals=data["ov"][fi], strain_max=0.58, base_rgb=(0.86, 0.50, 0.10))
+            bpy.context.scene.render.filepath = str(out_dir / f"{scene_name}_cycles_gt_keyframe.png") if keyframe_only else str(frames_dir / f"frame_{out_i:04d}.png")
+            bpy.ops.render.render(write_still=True)
+
 
 def main() -> int:
     argv = sys.argv
@@ -322,7 +460,7 @@ def main() -> int:
     else:
         argv = []
     parser = argparse.ArgumentParser()
-    parser.add_argument("--scene", choices=["hero1", "hero2", "hero3", "hero4"], required=True)
+    parser.add_argument("--scene", choices=["hero1", "hero2", "hero3", "hero4", "hero5", "hero6", "hero7"], required=True)
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--width", type=int, default=1280)
