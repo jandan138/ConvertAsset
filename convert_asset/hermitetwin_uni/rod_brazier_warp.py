@@ -1,10 +1,11 @@
 """NVIDIA Warp 1.19 CUDA solver + Implicit Adjoint for 1D C1-Hermite Brazier-Cosserat Elastic Rods.
 
 Key mathematical properties:
-1. Exact SO(3)-invariant stretching, torsion, hoop expansion, and manifestly-SPD Brazier (1927)
+1. Exact SO(3)-invariant stretching, torsion, hoop expansion, and SO(2) material-twist-invariant Brazier (1927)
    coupled bending-ovalization energy:
-       I_eff(alpha) = I0 * (S^T S + (1/16)*(alpha2^2 + beta2^2)*I_2),
-       S = exp(1.5*alpha0)*I_2 + (3/4)*[[-alpha2, beta2], [beta2, alpha2]].
+       - `kink_exact` (production): piecewise-C1 spectral tensor I_eff = I0*exp(3*a0)*[c_+(zeta)*I_2 - r(zeta)*Q],
+         Q = [[a2, b2], [b2, -a2]], preserving exact zero-bias limit point (dM/dk = 0 at zeta* = 2/9).
+       - `spd_exact` (ablation): I_eff = I0*(S^T S + (1/16)*zeta^2*I_2), S = exp(1.5*a0)*I_2 - (3/4)*[[a2, b2], [b2, -a2]].
 2. Warp CUDA kernels compute per-element Gauss-quadrature energy & exact analytical gradients on RTX 4090
    with zero-copy PyTorch interop (`wp.to_torch()` / `wp.from_torch()`).
 3. Implicit Backward-Euler Projected Newton solver + true Implicit Function Theorem Adjoint
@@ -159,15 +160,15 @@ if _HAS_WARP:
         k_sq = k1 * k1 + k2 * k2
 
         if brazier_mode == 1:
-            # Manifestly-SPD exact Brazier (1927) bending inertia tensor (Phase 0-4):
-            #   S = exp(1.5*a0)*I2 + 0.75*[[-a2, b2],[b2, a2]] -> I_eff = I0 * (S^T S + (1/16)*(a2^2+b2^2)*I2)
+            # Manifestly-SPD exact Brazier (1927) bending inertia tensor (Phase 0-4, SO(2)-invariant sign):
+            #   S = exp(1.5*a0)*I2 - 0.75*[[a2, b2],[b2, -a2]] -> I_eff = I0 * (S^T S + (1/16)*(a2^2+b2^2)*I2)
             c15 = wp.float64(1.5)
             c075 = wp.float64(0.75)
             c00625 = wp.float64(0.0625)
             e15 = wp.exp(c15 * a0)
             s11 = e15 - c075 * a2
             s22 = e15 + c075 * a2
-            s12 = c075 * b2
+            s12 = -c075 * b2
             v1 = s11 * k1 + s12 * k2
             v2 = s12 * k1 + s22 * k2
             z2 = a2 * a2 + b2 * b2
@@ -177,16 +178,17 @@ if _HAS_WARP:
             dU_dk2 = ei0 * (v1 * s12 + v2 * s22 + c00625 * z2 * k2)
             dU_da0 = ei0 * (c15 * e15) * (v1 * k1 + v2 * k2) + k_hoop * a0
             dU_da2 = ei0 * (c075 * (-v1 * k1 + v2 * k2) + c00625 * a2 * k_sq) + k_oval * a2
-            dU_db2 = ei0 * (c075 * (v1 * k2 + v2 * k1) + c00625 * b2 * k_sq) + k_oval * b2
+            dU_db2 = ei0 * (c075 * (-v1 * k2 - v2 * k1) + c00625 * b2 * k_sq) + k_oval * b2
         elif brazier_mode == 2:
             # V2 Unbiased Exact Brazier (1927) + Calladine longitudinal gradient + inner-bore C-IPC barrier!
-            # Exact I_eff = I0 * exp(3*a0) * [c_plus * I2 - r(zeta) * Q(a2, b2)]
+            # Exact SO(2)-invariant I_eff = I0 * exp(3*a0) * [c_plus * I2 - r(zeta) * Q(a2, b2)],
+            # with Q = [[a2, +b2], [+b2, -a2]] so p_al = a2*(k1^2 - k2^2) + 2*b2*k1*k2 is strictly twist-invariant.
             # For zeta <= 0.50: c_plus = 1, r = 1.5 IDENTICALLY (0.00% bias at Brazier limit point zeta=2/9!).
             # For zeta > 0.50: smooth C1 exponential floor lambda_par -> 0.08 guarantees SPD at full kink collapse.
             c15 = wp.float64(1.5)
             c30 = wp.float64(3.0)
             e30 = wp.exp(c30 * a0)
-            p_al = a2 * (k1 * k1 - k2 * k2) - wp.float64(2.0) * b2 * k1 * k2
+            p_al = a2 * (k1 * k1 - k2 * k2) + wp.float64(2.0) * b2 * k1 * k2
             zeta = wp.sqrt(a2 * a2 + b2 * b2 + wp.float64(1.0e-18))
             u_lam = one - c15 * zeta
             u_hi = wp.float64(0.25)
@@ -214,13 +216,13 @@ if _HAS_WARP:
             q_form = c_plus * k_sq - r_fac * p_al
             u_bend = half * ei0 * e30 * q_form
 
-            dU_dk1 = ei0 * e30 * (c_plus * k1 - r_fac * (a2 * k1 - b2 * k2))
-            dU_dk2 = ei0 * e30 * (c_plus * k2 - r_fac * (-a2 * k2 - b2 * k1))
+            dU_dk1 = ei0 * e30 * (c_plus * k1 - r_fac * (a2 * k1 + b2 * k2))
+            dU_dk2 = ei0 * e30 * (c_plus * k2 - r_fac * (-a2 * k2 + b2 * k1))
             dU_da0 = half * ei0 * (c30 * e30) * q_form + k_hoop * a0
 
             dq_dz = dc_plus_dz * k_sq - dr_dz * p_al
             dU_da2 = half * ei0 * e30 * (dq_dz * (a2 / zeta) - r_fac * (k1 * k1 - k2 * k2)) + k_oval * a2
-            dU_db2 = half * ei0 * e30 * (dq_dz * (b2 / zeta) + r_fac * wp.float64(2.0) * k1 * k2) + k_oval * b2
+            dU_db2 = half * ei0 * e30 * (dq_dz * (b2 / zeta) - r_fac * wp.float64(2.0) * k1 * k2) + k_oval * b2
 
             # Calladine longitudinal ovalization & hoop gradient energy (physical kink length scale!)
             u_grad = half * k_grad_hoop * da0_ds * da0_ds + half * k_grad_oval * (da2_ds * da2_ds + db2_ds * db2_ds)

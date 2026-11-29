@@ -318,13 +318,17 @@ def run_ablation_2_tension_field_phystwin(phystwin_root: Path) -> dict[str, Any]
                 dq_v = dq.reshape(sh_mesh.n_vec_dofs, 3)
                 alpha = min(1.0, 0.10 / max(float(np.max(np.abs(dq_v[0::4]))), 1e-12), 5.0 / max(float(np.max(np.abs(dq_v[1::4]))) + float(np.max(np.abs(dq_v[2::4]))), 1e-12))
                 gd = abs(float(g_t @ dq))
+                accepted = False
                 for _ in range(7):
                     q_try = q + alpha * dq
                     e_try, _, _ = _eval_ip(q_try, qt, q_curr, act_g, False, False)
                     if e_try <= e_c - 1e-4 * alpha * gd:
                         q = q_try
+                        accepted = True
                         break
                     alpha *= 0.5
+                if not accepted:
+                    break
             q_prev, q_curr = q_curr, q
             pred_loc[fi] = (W_obj @ q_curr).reshape(-1, 3) + obj_off0
 

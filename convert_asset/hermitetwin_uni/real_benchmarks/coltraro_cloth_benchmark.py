@@ -150,17 +150,22 @@ def _simulate_coltraro_c1_shell(
     area_density: float = 0.22,
     z_table: float | None = None,
     mu_table: float = 0.75,
+    subdiv_c1: int = 1,
+    table_contact_sub: int = 4,
+    compression_scale: float = 1.0,
     device: str = "cuda:0",
     return_fine_sub: int = 0,
 ) -> Any:
-    """Simulate real hanging/draping cloth with a strain-free geodesic C1 Kirchhoff-Love Shell + aero drag + optional tabletop contact!"""
+    """Simulate real hanging/draping cloth with a strain-free geodesic C1 Kirchhoff-Love Shell + aero drag + C1 proxy tabletop contact!"""
     g = seq.grid_xyz
     T, n_rows, n_cols, _ = g.shape
     du_seg = np.mean(np.linalg.norm(np.diff(g, axis=2), axis=-1), axis=0)  # (n_rows, n_cols-1)
     dv_seg = np.mean(np.linalg.norm(np.diff(g, axis=1), axis=-1), axis=0)  # (n_rows-1, n_cols)
     W = max(float(np.mean(np.sum(du_seg, axis=1))), 1e-4)
     H = max(float(np.mean(np.sum(dv_seg, axis=0))), 1e-4)
-    nx, ny = n_cols - 1, n_rows - 1
+    sub_c1 = max(1, int(subdiv_c1))
+    nx, ny = sub_c1 * (n_cols - 1), sub_c1 * (n_rows - 1)
+    n_cx, n_cy = nx + 1, ny + 1
     mesh = build_hermite_shell_mesh(
         nx=nx, ny=ny, length_u_m=W, length_v_m=H, area_density_kg_m2=area_density, origin_xyz=(0.0, 0.0, 0.0),
     )
@@ -174,17 +179,19 @@ def _simulate_coltraro_c1_shell(
         vc = np.concatenate([[0.0], np.cumsum(dv_seg[::-1, c])])
         v_m[:, c] = (vc[::-1]) * (H / max(float(vc[-1]), 1e-8))
 
-    u_uni = np.linspace(0.0, W, n_cols)
-    v_uni_top_to_bot = np.linspace(H, 0.0, n_rows)
+    u_uni = np.linspace(0.0, W, n_cx)
+    v_uni_top_to_bot = np.linspace(H, 0.0, n_cy)
 
     def _resample_frame(gf: np.ndarray) -> np.ndarray:
-        tmp = np.zeros_like(gf)
+        tmp = np.zeros((n_rows, n_cx, 3), dtype=np.float64)
         for r in range(n_rows):
             for k in range(3):
                 tmp[r, :, k] = np.interp(u_uni, u_m[r], gf[r, :, k])
-        out = np.zeros_like(gf)
-        for c in range(n_cols):
-            v_inc = v_m[::-1, c]
+        out = np.zeros((n_cy, n_cx, 3), dtype=np.float64)
+        for c in range(n_cx):
+            # Interpolate marker column v coordinates smoothly across u_uni
+            v_col_r = np.array([np.interp(u_uni[c], u_m[r], v_m[r]) for r in range(n_rows)], dtype=np.float64)
+            v_inc = v_col_r[::-1]
             for k in range(3):
                 out[:, c, k] = np.interp(v_uni_top_to_bot, v_inc, tmp[::-1, c, k])
         return out
@@ -193,20 +200,20 @@ def _simulate_coltraro_c1_shell(
     g1 = _resample_frame(g[1]) if T >= 2 else g0
 
     q_init = np.zeros_like(mesh.rest_q)
-    for ix in range(n_cols):
-        for iy in range(n_rows):
-            nid = ix * n_rows + iy
-            r = (n_rows - 1) - iy
+    for ix in range(n_cx):
+        for iy in range(n_cy):
+            nid = ix * n_cy + iy
+            r = (n_cy - 1) - iy
             q_init[4 * nid] = g0[r, ix]
             if ix == 0:
                 tu = (g0[r, 1] - g0[r, 0]) / mesh.du
-            elif ix == n_cols - 1:
-                tu = (g0[r, n_cols - 1] - g0[r, n_cols - 2]) / mesh.du
+            elif ix == n_cx - 1:
+                tu = (g0[r, n_cx - 1] - g0[r, n_cx - 2]) / mesh.du
             else:
                 tu = (g0[r, ix + 1] - g0[r, ix - 1]) / (2.0 * mesh.du)
             if iy == 0:
-                tv = (g0[n_rows - 2, ix] - g0[n_rows - 1, ix]) / mesh.dv
-            elif iy == n_rows - 1:
+                tv = (g0[n_cy - 2, ix] - g0[n_cy - 1, ix]) / mesh.dv
+            elif iy == n_cy - 1:
                 tv = (g0[0, ix] - g0[1, ix]) / mesh.dv
             else:
                 tv = (g0[r - 1, ix] - g0[r + 1, ix]) / (2.0 * mesh.dv)
@@ -237,6 +244,7 @@ def _simulate_coltraro_c1_shell(
         bending_rigidity=float(bending_rigidity),
         poissons_ratio=0.30,
         rayleigh_damping=float(rayleigh_damping),
+        compression_scale=float(compression_scale),
         device=device,
     )
     M_sp = sol.mass_3d_sparse
@@ -246,15 +254,38 @@ def _simulate_coltraro_c1_shell(
     f_grav = M_sp @ g_unit
 
     node_area = np.zeros(mesh.n_nodes, dtype=np.float64)
-    for ix in range(n_cols):
-        wx = 0.5 if (ix == 0 or ix == n_cols - 1) else 1.0
-        for iy in range(n_rows):
-            wy = 0.5 if (iy == 0 or iy == n_rows - 1) else 1.0
-            node_area[ix * n_rows + iy] = wx * wy * mesh.du * mesh.dv
+    for ix in range(n_cx):
+        wx = 0.5 if (ix == 0 or ix == n_cx - 1) else 1.0
+        for iy in range(n_cy):
+            wy = 0.5 if (iy == 0 or iy == n_cy - 1) else 1.0
+            node_area[ix * n_cy + iy] = wx * wy * mesh.du * mesh.dv
+
+    # Build exact C1 proxy-surface tabletop contact pullback matrix W_tab when tabletop contact is active!
+    W_tab_sc: sparse.csc_matrix | None = None
+    W_tab_3d: sparse.csc_matrix | None = None
+    w_tab_stiff: np.ndarray | None = None
+    if z_table is not None and int(table_contact_sub) >= 1:
+        tsub = int(table_contact_sub)
+        ntu = nx * tsub + 1
+        ntv = ny * tsub + 1
+        uu_t, vv_t = np.meshgrid(np.linspace(0.0, W, ntu), np.linspace(0.0, H, ntv), indexing="ij")
+        W_tab_sc = sparse.csc_matrix(mesh.build_sample_matrix(np.column_stack([uu_t.ravel(), vv_t.ravel()])))
+        W_tab_3d = sparse.kron(W_tab_sc, sparse.eye(3, format="csc"), format="csc")
+        du_t = W / max(ntu - 1, 1)
+        dv_t = H / max(ntv - 1, 1)
+        base_cell_area = (W / max(n_cols - 1, 1)) * (H / max(n_rows - 1, 1))
+        k_area_density = 2.0e4 / max(base_cell_area, 1e-6)
+        wt = np.zeros((ntu, ntv), dtype=np.float64)
+        for iu in range(ntu):
+            wu = 0.5 if (iu == 0 or iu == ntu - 1) else 1.0
+            for iv in range(ntv):
+                wv = 0.5 if (iv == 0 or iv == ntv - 1) else 1.0
+                wt[iu, iv] = wu * wv * du_t * dv_t * k_area_density
+        w_tab_stiff = wt.ravel()
 
     top_dofs: list[int] = []
-    for ix in range(n_cols):
-        nid = ix * n_rows + (n_rows - 1)
+    for ix in range(n_cx):
+        nid = ix * n_cy + (n_cy - 1)
         b = (4 * nid) * 3
         top_dofs.extend([b, b + 1, b + 2])
     d_idx = np.asarray(top_dofs, dtype=np.int64)
@@ -268,10 +299,10 @@ def _simulate_coltraro_c1_shell(
 
     q_curr = q_init.ravel().copy()
     dq0 = np.zeros_like(q_curr)
-    for ix in range(n_cols):
-        for iy in range(n_rows):
-            nid = ix * n_rows + iy
-            r = (n_rows - 1) - iy
+    for ix in range(n_cx):
+        for iy in range(n_cy):
+            nid = ix * n_cy + iy
+            r = (n_cy - 1) - iy
             b = (4 * nid) * 3
             dq0[b : b + 3] = g1[r, ix] - g0[r, ix]
     q_prev = q_curr - dq0
@@ -283,10 +314,10 @@ def _simulate_coltraro_c1_shell(
     top_u0 = np.concatenate([[0.0], np.cumsum(du_seg[0])])
     top_u0 = top_u0 * (W / max(float(top_u0[-1]), 1e-8))
     rho_air = 1.225
-    n_it = 4 if z_table is not None else 3
+    n_it = 5 if z_table is not None else 3
 
     for fi in range(1, T):
-        top_p = np.zeros((n_cols, 3), dtype=np.float64)
+        top_p = np.zeros((n_cx, 3), dtype=np.float64)
         for k in range(3):
             top_p[:, k] = np.interp(u_uni, top_u0, g[fi, 0, :, k])
         d_vals = top_p.ravel()
@@ -294,6 +325,7 @@ def _simulate_coltraro_c1_shell(
         q = q_curr.copy()
         q[d_idx] = d_vals
         q_cm = q_curr.reshape(mesh.n_vec_dofs, 3)
+        P_tab_prev = (W_tab_sc @ q_cm) if W_tab_sc is not None else None
 
         for _ in range(n_it):
             qm = q.reshape(mesh.n_vec_dofs, 3)
@@ -319,7 +351,8 @@ def _simulate_coltraro_c1_shell(
                         for r3 in range(3):
                             for c3 in range(3):
                                 er.append(b + r3); ec.append(b + c3); ev.append(float(H3[r3, c3]))
-                if z_table is not None:
+                # Optional nodal-only ablation when table_contact_sub == 0 (for quantifying proxy-pullback gain!)
+                if z_table is not None and int(table_contact_sub) == 0:
                     pen = float(z_table) - q[b + 2]
                     if pen > 0.0:
                         fn = 2.0e4 * pen
@@ -331,6 +364,29 @@ def _simulate_coltraro_c1_shell(
                         for c2 in (0, 1):
                             er.append(b + c2); ec.append(b + c2); ev.append(fac * inv_dt)
             K_ext = sparse.coo_matrix((ev, (er, ec)), shape=(sol.n_sdof, sol.n_sdof)).tocsc()
+
+            # Exact C1 proxy-surface tabletop contact pullback (g = W^T f_tab, K = W^T H_tab W)!
+            if z_table is not None and W_tab_sc is not None and W_tab_3d is not None and w_tab_stiff is not None and P_tab_prev is not None:
+                P_tab = W_tab_sc @ qm
+                pen_arr = float(z_table) - P_tab[:, 2]
+                act_ids = np.nonzero(pen_arr > 0.0)[0]
+                if len(act_ids) > 0:
+                    f_tab = np.zeros(3 * len(P_tab), dtype=np.float64)
+                    h_diag = np.zeros(3 * len(P_tab), dtype=np.float64)
+                    for idx_c in act_ids:
+                        k_i = float(w_tab_stiff[idx_c])
+                        fn = k_i * float(pen_arr[idx_c])
+                        b3 = 3 * int(idx_c)
+                        f_tab[b3 + 2] = -fn
+                        h_diag[b3 + 2] = k_i
+                        vt = (P_tab[idx_c, :2] - P_tab_prev[idx_c, :2]) * inv_dt
+                        fac = float(mu_table) * fn / math.sqrt(float(vt @ vt) + 0.02 * 0.02)
+                        f_tab[b3 + 0] = fac * float(vt[0])
+                        f_tab[b3 + 1] = fac * float(vt[1])
+                        h_diag[b3 + 0] = fac * inv_dt
+                        h_diag[b3 + 1] = fac * inv_dt
+                    g_ext += W_tab_3d.T @ f_tab
+                    K_ext = (K_ext + (W_tab_3d.T @ sparse.diags(h_diag, format="csc") @ W_tab_3d)).tocsc()
             g_tot = inv_dt2 * (M_sp @ (q - q_tilde)) + inv_dt * (C_sp @ (q - q_curr)) + g_el + g_ext - f_grav
             res_f = g_tot[free_idx]
             if float(np.linalg.norm(res_f)) < 2e-4:
@@ -538,7 +594,11 @@ def _simulate_coltraro_c0_linear_baseline(
 
             if float(np.linalg.norm(grad[free_idx])) < 1e-4:
                 break
-            dq_f = np.linalg.solve(H_dense[np.ix_(free_idx, free_idx)], -grad[free_idx])
+            H_ff_c0 = H_dense[np.ix_(free_idx, free_idx)]
+            if len(free_idx) > 200:
+                dq_f = splu(sparse.csc_matrix(H_ff_c0)).solve(-grad[free_idx])
+            else:
+                dq_f = np.linalg.solve(H_ff_c0, -grad[free_idx])
             v_vec[free_idx] += np.clip(dq_f, -0.05, 0.05)
             v_vec[d_idx] = top_pos.ravel()
 

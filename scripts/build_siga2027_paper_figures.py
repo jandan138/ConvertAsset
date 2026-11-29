@@ -310,7 +310,7 @@ def build_fig1_teaser(scratch: Path, out_dir: Path) -> Path:
         rim_color=C_AMBER,
     )
     ax_b.set_xlabel(
-        "(b) Brazier Kinking (250 vs. 5,328 DOFs) · " r"$2.59\%\; M_{\mathrm{crit}}$ error",
+        "(b) Brazier Kinking (250 vs. 5,328 DOFs) · " r"Table 1: $0.52\%\; M_{\mathrm{crit}}$",
         fontsize=8.0, color=C_DARK, labelpad=3,
     )
 
@@ -345,10 +345,10 @@ def build_fig1_teaser(scratch: Path, out_dir: Path) -> Path:
     for sp in ax_e.spines.values():
         sp.set_visible(False)
     ax_e.text(0.18, 0.96, "Real MoCap (GT)", transform=ax_e.transAxes, ha="center", va="top", fontsize=7.1, color=C_FEM, fontweight="bold")
-    ax_e.text(0.50, 0.96, r"$C^0$ (105.6 mm)", transform=ax_e.transAxes, ha="center", va="top", fontsize=7.1, color=C_BASE, fontweight="bold")
-    ax_e.text(0.83, 0.96, r"Ours $C^1$ (57.7 mm)", transform=ax_e.transAxes, ha="center", va="top", fontsize=7.1, color=C_OURS, fontweight="bold")
+    ax_e.text(0.50, 0.96, r"$C^0\;1\times$ (105.6 mm)", transform=ax_e.transAxes, ha="center", va="top", fontsize=7.1, color=C_BASE, fontweight="bold")
+    ax_e.text(0.83, 0.96, r"Ours $C^1$ (56.8 mm)", transform=ax_e.transAxes, ha="center", va="top", fontsize=7.1, color=C_OURS, fontweight="bold")
     ax_e.set_xlabel(
-        r"(e) Real 120 Hz MoCap $90^\circ$ Table Fold · $-23.9\%$ RMSE vs. $C^0$",
+        r"(e) Real 120 Hz MoCap $90^\circ$ Fold · $-23.4\%$ vs. $1\times C^0$",
         fontsize=8.0, color=C_DARK, labelpad=4,
     )
 
@@ -458,7 +458,7 @@ def build_fig2_pipeline_overview(scratch: Path, out_dir: Path) -> Path:
             ha="center", va="center", fontsize=9.1, color=C_DARK)
     ax.text(0.398, 0.260, r"$\mathbf{J}_W = \partial \mathbf{W}(\mathbf{q}) / \partial \mathbf{q}$",
             ha="center", va="center", fontsize=8.0, color=C_AMBER)
-    ax.text(0.398, 0.165, "Tight-Inclusion CCD · Armijo Monotone Descent",
+    ax.text(0.398, 0.165, "Curved Conservative CCD · Armijo Descent",
             ha="center", va="top", fontsize=7.0, color=C_MUTED)
 
     # ── COLUMN 3: TRUE 3D Anisotropic C^1-3DGS Ellipsoids on Bent Tube (Top) + Implicit Adjoint (Bottom) ──

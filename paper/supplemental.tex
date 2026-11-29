@@ -100,9 +100,9 @@ HermiteTwin-Uni: Unified $C^1$-Hermite Continuum Mechanics and Differentiable 3D
   \includegraphics[width=\textwidth]{figS1_3d_mechanics_gallery.pdf}
   \caption{\textbf{Visual Roadmap of \textsc{HermiteTwin-Uni} Technical Derivations and Contact Mechanics.}
   Four pure-white Cycles 3D cutaways map every mathematical component derived in this technical supplement to its underlying physical geometry:
-  (a)~hollow-rod radial breathing and Brazier quadrupole flattening modes $(\alpha_0, \alpha_2, \beta_2)$ governing the unbiased \texttt{kink\_exact} energy reduction $\Phi(\zeta_\parallel)$ (Section~\ref{sec:s_brazier}, Eqs.~\ref{eq:s_zeta_par}--\ref{eq:s_mcrit});
-  (b)~$C^1$ bicubic Kirchhoff--Love shell patch with explicit tangent DOFs and $SO(3)$-invariant Pipkin--Steigmann tension-field relaxation (Section~\ref{sec:s_shell}, Eqs.~\ref{eq:s_eig}--\ref{eq:s_stress_pullback});
-  (c)~180$^\circ$ borosilicate glass barb cutaway illustrating nonlinear proxy-surface pullback $\bJ_W^\top \bH_V^{\mathrm{PSD}} \bJ_W$ and the strictly convex inner-bore barrier maintaining $\ge +2.0\,\mu\mathrm{m}$ clearance (Section~\ref{sec:s_ipc}, Eqs.~\ref{eq:s_jw1}--\ref{eq:s_b12});
+  (a)~hollow-rod radial breathing and Brazier quadrupole flattening modes $(\alpha_0, \alpha_2, \beta_2)$ governing the unbiased piecewise-$C^1$ spectral tensor $\mathbf{I}_{\mathrm{eff}}$ (Theorem~1, Section~\ref{sec:s_brazier}, Eqs.~\ref{eq:s_pal}--\ref{eq:s_mcrit});
+  (b)~$C^1$ bicubic Kirchhoff--Love shell patch with explicit tangent DOFs and $SO(3)$-invariant tension-field relaxation (Section~\ref{sec:s_shell}, Eqs.~\ref{eq:s_eig}--\ref{eq:s_stress_pullback});
+  (c)~180$^\circ$ borosilicate glass barb cutaway illustrating nonlinear proxy-surface pullback $\bJ_W^\top \bH_V^{\mathrm{PSD}} \bJ_W$, inner-bore barrier ($\ge +2.0\,\mu\mathrm{m}$ clearance), and Curved-Trajectory Conservative CCD (Theorem~2, Sections~\ref{sec:s_ipc}--\ref{sec:s_ccd});
   and (d)~deformation-gradient anisotropic $C^1$ 3D Gaussians coupled with one-solve implicit adjoint differentiation for Real-to-Sim identification (Section~\ref{sec:s_adjoint}, Eq.~\ref{eq:s_adjoint} and Algorithm~2).}
   \label{fig:s_roadmap}
 \end{teaserfigure}
@@ -110,88 +110,102 @@ HermiteTwin-Uni: Unified $C^1$-Hermite Continuum Mechanics and Differentiable 3D
 \maketitle
 
 \noindent This technical supplement accompanies our ACM Transactions on Graphics submission and is structured as a visual-first monograph.
-\textbf{Section~\ref{sec:s_deriv}} presents complete closed-form continuum derivations for our $C^1$ Brazier rod, Pipkin--Steigmann tension-field shell, proxy-surface IPC pullback Jacobian, and implicit adjoint solver.
+\textbf{Section~\ref{sec:s_deriv}} presents complete closed-form proofs for our piecewise-$C^1$ spectral Brazier tensor (Theorem~1), $SO(3)$-invariant tension-field shell, frozen-Bishop-frame proxy-surface IPC pullback Jacobian, Adaptive Dyadic Curved-Trajectory Conservative CCD (Theorem~2), and implicit adjoint solver.
 \textbf{Section~\ref{sec:s_alg}} details our monolithic Newton--IPC and two-stage Real-to-Sim algorithms alongside full temporal hero filmstrips (Figure~\ref{fig:s_filmstrips}) and a zero-intersection solver audit across all rendered scenes (Table~\ref{tab:s_solver_health}).
-\textbf{Section~\ref{sec:s_abl}} reports three GPU visual and quantitative sensitivity ablations—3-olive glass barb friction phase transition (Figure~\ref{fig:s_barb_phase}), Pipkin--Steigmann cloth tension-field collapse (Figure~\ref{fig:s_tf_visual}), and Brazier quadratic wall-thickness scaling (Figure~\ref{fig:s_brazier_visual}).
-\textbf{Section~\ref{sec:s_real}} provides complete 4-episode RealSense D455 overlay galleries (Figure~\ref{fig:s_phystwin_gallery}), Coltraro 120\,Hz MoCap high-curvature filmstrips and real laboratory distillation progression (Figure~\ref{fig:s_coltraro_gallery}), complete parameter matrices (Tables~\ref{tab:s_phystwin_params}--\ref{tab:s_coltraro_full}), and our anonymized 27-test GPU verification archive (Section~\ref{sec:s_repro}).
+\textbf{Section~\ref{sec:s_abl}} reports three GPU visual and quantitative sensitivity ablations—3-olive glass barb friction phase transition (Figure~\ref{fig:s_barb_phase}), tension-field cloth collapse (Figure~\ref{fig:s_tf_visual}), and Brazier quadratic wall-thickness scaling (Figure~\ref{fig:s_brazier_visual}).
+\textbf{Section~\ref{sec:s_real}} provides complete 4-episode RealSense D455 overlay galleries (Figure~\ref{fig:s_phystwin_gallery}), Coltraro 120\,Hz MoCap multi-resolution ($1\times\text{--}4\times$) filmstrips and real laboratory distillation progression (Figure~\ref{fig:s_coltraro_gallery}), complete parameter and Pareto matrices (Tables~\ref{tab:s_phystwin_params}--\ref{tab:s_coltraro_full}), and our anonymized 34-test GPU verification archive (Section~\ref{sec:s_repro}).
 
 % ==============================================================================
-% PAGES 1–2: Complete Analytical Derivations (Eqs. S1–S15)
+% PAGES 1–3: Complete Analytical Derivations (Theorems 1 & 2, Eqs. S1–S18)
 % ==============================================================================
-\section{Complete Analytical Derivations}
+\section{Complete Analytical Derivations and Proofs}
 \label{sec:s_deriv}
 
-\subsection{Unbiased \texttt{kink\_exact} Brazier Energy and Limit-Point Proof}
+\subsection{Piecewise-$C^1$ Spectral Brazier Tensor and Theorem~1 Proof}
 \label{sec:s_brazier}
 
-Consider a thin-walled cylindrical tube of rest mean radius $R = \frac{1}{2}(r_{\mathrm{in}} + r_{\mathrm{out}})$, wall thickness $h = r_{\mathrm{out}} - r_{\mathrm{in}}$, Young's modulus $E$, and Poisson's ratio $\nu$ (Figure~\ref{fig:s_roadmap}a). Under inextensible mid-surface quadrupole ovalization $(\alpha_2, \beta_2)$ with amplitude $\zeta = \sqrt{\alpha_2^2 + \beta_2^2}$, the component aligned with principal bending curvature $(\kappa_1, \kappa_2)$ is
-\begin{equation}
-  \zeta_\parallel = \frac{\alpha_2(\kappa_2^2 - \kappa_1^2) - 2\beta_2 \kappa_1 \kappa_2}{\kappa^2 + \epsilon_\kappa}, \qquad \kappa^2 = \kappa_1^2 + \kappa_2^2.
-  \label{eq:s_zeta_par}
-\end{equation}
-Integrating the displaced wall coordinate $z(\phi) = R[(1 + \alpha_2\cos 2\phi)\sin\phi - \frac{1}{2}\alpha_2\sin 2\phi \cos\phi]$ around $\phi \in [0, 2\pi)$ yields Brazier's (1927) exact second moment of area reduction:
-\begin{equation}
-  I(\zeta_\parallel) = I_0\,\Phi(\zeta_\parallel), \qquad \Phi(\zeta_\parallel) = 1 - \frac{3}{2}\zeta_\parallel + \frac{5}{8}\zeta_\parallel^2, \qquad I_0 = \pi R^3 h.
-  \label{eq:s_phi}
-\end{equation}
-To prevent unphysical self-inversion as $\zeta \to \zeta_{\max} = 0.65$ (where opposite inner walls approach physical contact), our unbiased \texttt{kink\_exact} formulation activates a $C^2$-smooth wall-contact stiffening barrier strictly above $\zeta_0 = 0.56$:
-\begin{equation}
-  \Psi(\zeta) = \zeta^2 + \gamma_{\mathrm{wall}}\,\max\!\big(0,\;\zeta - \zeta_0\big)^3, \qquad K_{\mathrm{oval}} = \frac{3\pi E h^3}{4(1-\nu^2)R}.
-  \label{eq:s_psi}
-\end{equation}
-Minimizing the per-unit-length flexure--ovalization energy $u(\kappa, \zeta) = \frac{1}{2}EI_0\Phi(\zeta)\kappa^2 + \frac{1}{2}K_{\mathrm{oval}}\zeta^2$ with respect to $\zeta$ in the pre-contact regime ($\zeta < \zeta_0$) gives the analytical equilibrium ovalization $\zeta^*(\kappa) = \frac{3}{4}EI_0\kappa^2 / (K_{\mathrm{oval}} + \frac{5}{8}EI_0\kappa^2)$. Substituting $\zeta^*(\kappa)$ into the bending moment $M(\kappa) = \partial u / \partial \kappa = EI_0\Phi(\zeta^*)\kappa$ and setting $\mathrm{d}M/\mathrm{d}\kappa = 0$ recovers Brazier's exact analytical collapse curvature and critical buckling moment:
-\begin{equation}
-  \kappa_{\mathrm{crit}} = \frac{\sqrt{2}}{3}\frac{h}{R^2\sqrt{1-\nu^2}}, \qquad
-  M_{\mathrm{crit}} = \frac{2\sqrt{2}\,\pi E R h^2}{9\sqrt{1-\nu^2}}.
-  \label{eq:s_mcrit}
-\end{equation}
-
-\begin{takeaway}[togEmerald]{Key Physical Insight — Why Unbiased \texttt{kink\_exact} Preserves Exact Snap-Through}
-Because Eq.~\eqref{eq:s_phi} retains the exact negative curvature--ovalization cross term $-\frac{3}{4}EI_0\kappa^2\zeta_\parallel$ inside the energy density without artificial PSD clamping of the energy itself (applying Levenberg--Marquardt regularization only to the linear solve step), our Warp CUDA solver tracks the true Brazier limit point and post-buckling snap-back across $h/R \in [0.06, 0.18]$ at \textbf{1.81\% mean error} (Figure~\ref{fig:s_brazier_visual}).
-\end{takeaway}
-
-\subsection{$C^1$-Smooth $SO(3)$-Invariant Pipkin--Steigmann Tension-Field Derivatives}
-\label{sec:s_shell}
-
-At each $3{\times}3$ Gauss quadrature point on a 2D Bogner--Fox--Schmit bicubic shell patch (Figure~\ref{fig:s_roadmap}b), let $\bE = \frac{1}{2}(\mathbf{a} - \mathbf{a}_0) \in \R^{2\times 2}_{\mathrm{sym}}$ denote the Green--Lagrange membrane strain with principal eigenvalues $\lambda_1 \ge \lambda_2$:
-\begin{equation}
-  m = \frac{E_{11} + E_{22}}{2}, \quad d = \frac{E_{11} - E_{22}}{2}, \quad r = \sqrt{d^2 + E_{12}^2 + \delta_r^2}, \quad \lambda_{1,2} = m \pm r,
-  \label{eq:s_eig}
-\end{equation}
-where $\delta_r = 10^{-10}$ guarantees $C^\infty$ differentiability across isotropic states ($E_{11} = E_{22},\; E_{12} = 0$). Using the $C^1$-smooth positive ramp ($\epsilon = 10^{-5}$):
-\begin{equation}
-  \sigma_\epsilon(\lambda) = \frac{1}{2}\!\left(\lambda + \sqrt{\lambda^2 + \epsilon^2}\right), \qquad \sigma_\epsilon'(\lambda) = \frac{1}{2}\!\left(1 + \frac{\lambda}{\sqrt{\lambda^2 + \epsilon^2}}\right),
-  \label{eq:s_ramp}
-\end{equation}
-we split each principal strain into tensile $\lambda_k^+ = \sigma_\epsilon(\lambda_k)$ and compressive $\lambda_k^- = \lambda_k - \lambda_k^+$ parts to obtain the frame-invariant Pipkin--Steigmann tension-field membrane energy:
-\begin{equation}
-  W_{\mathrm{mem}}(\lambda_1, \lambda_2) = \frac{D_m}{2}\Big[\mathcal{W}(\lambda_1^+, \lambda_2^+) + \gamma_c\,\mathcal{W}(\lambda_1^-, \lambda_2^-)\Big],
-  \label{eq:s_wmem}
-\end{equation}
-where $\mathcal{W}(a, b) = (1-\nu)(a^2 + b^2) + \nu(a+b)^2$. Differentiating via the chain rule yields the principal 2nd Piola--Kirchhoff stresses $s_k = \partial W_{\mathrm{mem}}/\partial \lambda_k$:
+Consider a thin-walled cylindrical tube of rest mean radius $R = \frac{1}{2}(r_{\mathrm{in}} + r_{\mathrm{out}})$, wall thickness $h = r_{\mathrm{out}} - r_{\mathrm{in}}$, Young's modulus $E$, and Poisson's ratio $\nu$ (Figure~\ref{fig:s_roadmap}a). Under inextensible mid-surface quadrupole ovalization $(\alpha_2, \beta_2)$ with amplitude $\zeta = \sqrt{\alpha_2^2 + \beta_2^2}$, let $\boldsymbol{\kappa} = [\kappa_1, \kappa_2]^\top$ denote material bending curvature ($\kappa^2 = \kappa_1^2 + \kappa_2^2$). The unique $SO(2)$ material-twist-invariant aligned quadrupole form implemented in our Warp kernel is
 \begin{equation}
 \begin{aligned}
-  s_k = D_m\Big[&\sigma_\epsilon'(\lambda_k)\,\big((1-\nu)\lambda_k^+ + \nu(\lambda_1^+ + \lambda_2^+)\big) \\
-  &+ \gamma_c\big(1-\sigma_\epsilon'(\lambda_k)\big)\,\big((1-\nu)\lambda_k^- + \nu(\lambda_1^- + \lambda_2^-)\big)\Big].
+  p_{\mathrm{al}} &= \boldsymbol{\kappa}^\top \mathbf{Q}(\alpha_2, \beta_2)\,\boldsymbol{\kappa} = \alpha_2(\kappa_1^2 - \kappa_2^2) + 2\beta_2 \kappa_1 \kappa_2, \\
+  \mathbf{Q} &= \begin{pmatrix}\alpha_2 & \beta_2 \\ \beta_2 & -\alpha_2\end{pmatrix}.
 \end{aligned}
-\label{eq:s_pk2}
+  \label{eq:s_pal}
 \end{equation}
-Pulling back from principal coordinates to the curvilinear $(u,v)$ basis without ever forming singular eigenvectors employs the exact smooth invariant identities:
+Notice that $\mathbf{Q}$ is symmetric traceless with exact eigenvalues $\pm \zeta$. To guarantee strict positive definiteness at arbitrary collapse without distorting pre-buckling mechanics, our production \texttt{kink\_exact} model defines the piecewise-$C^1$ spectral bending inertia tensor
 \begin{equation}
-  S_{11} = \frac{s_1 + s_2}{2} + \frac{s_1 - s_2}{2r}\,d, \quad
-  S_{22} = \frac{s_1 + s_2}{2} - \frac{s_1 - s_2}{2r}\,d, \quad
-  S_{12} = \frac{s_1 - s_2}{2r}\,E_{12}.
+  \mathbf{I}_{\mathrm{eff}}(\alpha_0, \alpha_2, \beta_2) = I_0 e^{3\alpha_0}\Big[c_+(\zeta)\,\mathbf{I}_2 - r(\zeta)\,\mathbf{Q}(\alpha_2,\beta_2)\Big],
+  \label{eq:s_ieff}
+\end{equation}
+with $c_+(\zeta) = \frac{1}{2}(\lambda_\perp + \lambda_\parallel)$, $r(\zeta) = \frac{\lambda_\perp - \lambda_\parallel}{2\zeta}$, and exact principal inertia eigenvalues $\lambda_\perp(\zeta) = 1 + \frac{3}{2}\zeta$ and
+\begin{equation}
+  \lambda_\parallel(\zeta) =
+  \begin{cases}
+    1 - \frac{3}{2}\zeta, & \zeta \le \zeta_s = \tfrac{1}{2}, \\[2pt]
+    \lambda_f + (\lambda_s - \lambda_f)\exp\!\left(-\dfrac{3(\zeta - \zeta_s)}{2(\lambda_s - \lambda_f)}\right), & \zeta > \zeta_s,
+  \end{cases}
+  \label{eq:s_lam_par}
+\end{equation}
+where $\lambda_s = 1 - \frac{3}{2}\zeta_s = 0.25$ and $\lambda_f = 0.08$. Checking the transition $\zeta = \zeta_s = \frac{1}{2}$ directly confirms zero jump in both value ($\lambda_\parallel(\frac{1}{2}^-) = \lambda_\parallel(\frac{1}{2}^+) = 0.25$) and slope ($\lambda_\parallel'(\frac{1}{2}^-) = \lambda_\parallel'(\frac{1}{2}^+) = -\frac{3}{2}$), while $\lambda_\parallel(\zeta) > \lambda_f = 0.08 > 0$ ensures $\mathbf{I}_{\mathrm{eff}} \succ \mathbf{0}$ globally for all $(\alpha_0, \alpha_2, \beta_2) \in \R^3$. To prevent opposite inner tube walls from self-penetrating after snap-through, our kernel appends Calladine longitudinal gradient regularization $\frac{1}{2}K_{\nabla\alpha_0}(\alpha_0')^2 + \frac{1}{2}K_{\nabla\alpha}(\alpha_2'^2 + \beta_2'^2)$ and a smooth $C^2$ C-IPC inner-bore barrier $u_{\mathrm{bore}}(d_{\mathrm{bore}}) = -\kappa_{\mathrm{bore}}(d_{\mathrm{bore}} - \hat{d}_{\mathrm{bore}})^2 \ln(d_{\mathrm{bore}}/\hat{d}_{\mathrm{bore}})$ on clear bore height $d_{\mathrm{bore}} = 2r_{\mathrm{in}}(1 + \alpha_0 - \zeta) - d_{\min}$ with $d_{\min} = 0.24(2r_{\mathrm{in}})$ and $\hat{d}_{\mathrm{bore}} = 0.18(2r_{\mathrm{in}})$, which activates strictly when $\zeta > \zeta_0 = 1 - 0.24 - 0.18 = 0.58$ (for $\alpha_0 = 0$).
+
+\paragraph{Proof of Theorem~1 (Exact Zero-Bias Brazier Limit Point).}
+Consider pure uniform flexure ($\alpha_0 = 0$, $\boldsymbol{\alpha}' = \mathbf{0}$) in the pre-transition domain $\zeta \le \zeta_s = \frac{1}{2} < \zeta_0 = 0.58$. Both the exponential SPD floor and inner-bore barrier are identically inactive, so $c_+(\zeta) \equiv 1$ and $r(\zeta) \equiv \frac{3}{2}$ identically. Maximizing $p_{\mathrm{al}} = \boldsymbol{\kappa}^\top\mathbf{Q}\boldsymbol{\kappa}$ over $\|\boldsymbol{\alpha}\|_2 = \zeta$ yields $p_{\mathrm{al}} = \zeta\kappa^2$, reducing the per-unit-length flexure--ovalization energy to
+\begin{equation*}
+  u(\kappa, \zeta) = \tfrac{1}{2}EI_0\!\left(1 - \tfrac{3}{2}\zeta\right)\kappa^2 + \tfrac{1}{2}K_{\mathrm{oval}}\zeta^2, \qquad
+  K_{\mathrm{oval}} = \frac{3\pi E h^3}{4(1-\nu^2)R}.
+\end{equation*}
+Stationarity $\partial u/\partial \zeta = -\frac{3}{4}EI_0\kappa^2 + K_{\mathrm{oval}}\zeta = 0$ defines the exact equilibrium branch $\zeta^*(\kappa) = \frac{3}{4}x$, where $x \triangleq EI_0\kappa^2/K_{\mathrm{oval}}$. Evaluating the bending moment $M(\kappa) = \partial u/\partial \kappa\big|_{\zeta^*} = EI_0(1 - \frac{3}{2}\zeta^*)\kappa = EI_0\kappa(1 - \frac{9}{8}x)$ and differentiating with respect to $\kappa$ gives
+\begin{equation}
+  \frac{1}{EI_0}\frac{\mathrm{d}M}{\mathrm{d}\kappa} = 1 - \frac{27}{8}x = 0
+  \;\iff\;
+  x_{\mathrm{crit}} = \frac{8}{27},\quad
+  \zeta^*_{\mathrm{crit}} = \frac{3}{4}\cdot\frac{8}{27} = \frac{2}{9} < \frac{1}{2}.
+  \label{eq:s_mcrit}
+\end{equation}
+Because $\zeta^*_{\mathrm{crit}} = \frac{2}{9} \approx 0.2222$ lies strictly inside the exact linear branch ($\zeta \le 0.50$), substituting thin-walled $I_0 = \pi R^3 h$ (our kernel uses the exact annular $I_0 = \frac{\pi}{4}(r_{\mathrm{out}}^4 - r_{\mathrm{in}}^4) = \pi R^3 h(1 + \frac{h^2}{4R^2})$, differing by only $0.41\%$ at $h/R = 0.128$) into $x_{\mathrm{crit}} = \frac{8}{27}$ yields Brazier's exact analytical collapse curvature $\kappa_{\mathrm{crit}} = \frac{\sqrt{2}}{3}\frac{h}{R^2\sqrt{1-\nu^2}}$ and critical moment $M_{\mathrm{crit}} = \frac{2\sqrt{2}\pi E R h^2}{9\sqrt{1-\nu^2}}$ with strictly $0.00\%$ analytical model bias and $\frac{\mathrm{d}M}{\mathrm{d}\kappa}\big|_{\kappa_{\mathrm{crit}}} = 0$ identically. \hfill$\square$
+
+\begin{takeaway}[togEmerald]{Algebraic Contrast — Why Globally Quadratic $+\frac{5}{8}\zeta^2$ (\texttt{spd\_exact}) Fails}
+A naive globally SPD matrix square $\mathbf{I}_{\mathrm{spd}} = I_0(\mathbf{S}^\top\mathbf{S} + \frac{1}{16}\zeta^2\mathbf{I}_2)$ with $\mathbf{S} = \mathbf{I}_2 - \frac{3}{4}\begin{pmatrix}\alpha_2 & \beta_2\\ \beta_2 & -\alpha_2\end{pmatrix}$ yields $\Phi_{\mathrm{spd}}(\zeta) = 1 - \frac{3}{2}\zeta + \frac{5}{8}\zeta^2$. Minimizing $u_{\mathrm{spd}}(\kappa,\zeta)$ gives $\zeta^*_{\mathrm{spd}}(x) = \frac{\frac{3}{4}x}{1 + \frac{5}{8}x}$, which evaluates at $x_{\mathrm{crit}} = \frac{8}{27}$ to $\zeta^*_{\mathrm{spd}} = \frac{3}{16} = 0.1875$ and $\frac{1}{EI_0}\frac{\mathrm{d}M_{\mathrm{spd}}}{\mathrm{d}\kappa}\big|_{\kappa_{\mathrm{crit}}} = +0.3403 \ne 0$: the moment is still climbing steeply, explaining its $+18.9\%\text{--}40.1\%$ overprediction in main Table~1 and Figure~4a. By keeping $\lambda_\parallel(\zeta) = 1 - \frac{3}{2}\zeta$ exact up to $\zeta_s = 0.50$, our piecewise-$C^1$ \texttt{kink\_exact} solver achieves \textbf{0.52\%} numerical peak error ($22.33$ vs.\ $22.45$\,mN$\cdot$m) and \textbf{1.81\%} mean error across $h/R \in [0.06, 0.18]$ (Figure~\ref{fig:s_brazier_visual}).
+\end{takeaway}
+
+\subsection{$C^1$-Smooth $SO(3)$-Invariant Tension-Field Shell Derivatives}
+\label{sec:s_shell}
+
+At each $3{\times}3$ Gauss quadrature point on a 2D Bogner--Fox--Schmit bicubic shell patch (Figure~\ref{fig:s_roadmap}b), let $\bE = \frac{1}{2}(\mathbf{a} - \mathbf{a}_0) \in \R^{2\times 2}_{\mathrm{sym}}$ denote the Green--Lagrange membrane strain with closed-form eigenvalues $\lambda_1 \ge \lambda_2$:
+\begin{equation}
+  \delta = \sqrt{(E_{11} - E_{22})^2 + 4 E_{12}^2 + 10^{-20}}, \qquad
+  \lambda_{1,2} = \frac{E_{11} + E_{22} \pm \delta}{2}.
+  \label{eq:s_eig}
+\end{equation}
+Combining a $\gamma_c$-scaled classical St.\ Venant--Kirchhoff base $W_{\mathrm{StVK}}(\bE) = \frac{D_m}{2}[E_{11}^2 + E_{22}^2 + 2\nu E_{11}E_{22} + 2(1-\nu)E_{12}^2]$ with an $SO(3)$-invariant positive-principal tensile term ($\lambda_k^+ = \max(\lambda_k, 0)$) yields the exact membrane energy implemented in our Warp CUDA kernel:
+\begin{equation}
+  W_{\mathrm{mem}}(\bE) = \gamma_c\,W_{\mathrm{StVK}}(\bE) + \frac{D_m}{2}(1 - \gamma_c)\Big((\lambda_1^+)^2 + (\lambda_2^+)^2\Big),
+  \label{eq:s_wmem}
+\end{equation}
+which recovers exact StVK at $\gamma_c = 1$ and relaxes compressive modes as $\gamma_c \ll 1$. Because $\frac{\mathrm{d}}{\mathrm{d}\lambda}(\frac{1}{2}\max(\lambda,0)^2) = \max(\lambda,0)$ is continuous everywhere, $W_{\mathrm{mem}}$ is globally $C^1$-smooth. Its exact analytical 2nd Piola--Kirchhoff stress tensor is
+\begin{equation}
+  \bS = \gamma_c\,\bS_{\mathrm{StVK}}(\bE) + D_m(1 - \gamma_c)\,\mathbf{P}_+(\bE),
+  \label{eq:s_pk2}
+\end{equation}
+where the invariant positive-part tensor $\mathbf{P}_+(\bE) = \partial[\frac{1}{2}((\lambda_1^+)^2 + (\lambda_2^+)^2)]/\partial\bE$ evaluates in closed form without ever forming eigenvectors:
+\begin{equation}
+  \mathbf{P}_+(\bE) =
+  \begin{cases}
+    \bE, & \lambda_2 \ge 0, \\[2pt]
+    \dfrac{\lambda_1}{\delta}(\bE - \lambda_2\mathbf{I}_2), & \lambda_2 < 0 < \lambda_1, \\[4pt]
+    \mathbf{0}, & \lambda_1 \le 0.
+  \end{cases}
   \label{eq:s_stress_pullback}
 \end{equation}
 
-\begin{takeaway}[togSteel]{Numerical Stability Certificate — Singularity-Free Tangent Stiffness}
-At repeated eigenvalues ($\lambda_1 \to \lambda_2 \implies d, E_{12} \to 0$), the divided difference $(s_1 - s_2)/(2r)$ cancels smoothly to $\partial s_1 / \partial \lambda_1$, completely eliminating $0/0$ eigenvector singularities. On Warp CUDA, the $3{\times}3$ tangent constitutive tensor $\mathbf{C}_{\mathrm{mem}} = \partial[S_{11},S_{22},S_{12}]^\top / \partial[E_{11},E_{22},2E_{12}]^\top$ is projected to its SPD cone and assembled directly into each patch's $48{\times}48$ sparse block. Verified against central finite differences on mixed tension--compression ($\lambda_1 > 0 > \lambda_2$) states, maximum relative gradient error is \textbf{$1.75\times 10^{-6}$}.
+\begin{takeaway}[togSteel]{Singularity-Free Gradients \& GPU SPD Gauss--Newton Preconditioner}
+Across all regime boundaries ($\lambda_2 \to 0$ and $\lambda_1 \to 0$), Eq.~\eqref{eq:s_stress_pullback} is strictly continuous; at repeated isotropic eigenvalues ($\lambda_1 = \lambda_2 \implies \delta \to 0$), the branch enters either $\lambda_2 \ge 0$ ($\mathbf{P}_+ = \bE$) or $\lambda_1 \le 0$ ($\mathbf{P}_+ = \mathbf{0}$), eliminating $0/0$ eigenvector singularities. Verified against central finite differences on mixed tension--compression ($\lambda_1 > 0 > \lambda_2$) states, maximum relative analytical gradient error is \textbf{$1.75\times 10^{-6}$}. For fast $48{\times}48$ sparse GPU patch assembly, our Warp CUDA stiffness kernel pairs these exact analytical gradients with an unconditionally SPD isotropic Gauss--Newton membrane stiffness scaling $D_{m,\mathrm{eff}} = D_m(\gamma_c + (1-\gamma_c)f_+)$ ($f_+ \in \{0, \frac{1}{2}, 1\}$ counting positive principal strains) plus positive geometric stress stiffening ($\max(S_{ii}, 0)$), globally stabilized by Armijo backtracking.
 \end{takeaway}
 
-\subsection{Nonlinear Proxy Pullback Jacobian $\bJ_W$ and Inner-Bore Barrier}
+\subsection{Frozen-Bishop-Frame Proxy Pullback Jacobian $\bJ_W$ and Inner-Bore Barrier}
 \label{sec:s_ipc}
 
-For a 1D hollow rod element $e$ evaluated at quadrature sample $(s_p, \phi_q)$, proxy vertex $\mathbf{V}_{pq}(\bq)$ is an analytic function of nodal centerlines $\bx_a$, tangents $\bt_a$, twist $\theta_a$, and cross-section modes $(\alpha_{0,a}, \alpha_{2,a}, \beta_{2,a})$ ($a \in \{0, 1\}$, Figure~\ref{fig:s_roadmap}c). Its exact sparse Jacobian blocks are:
+For a 1D hollow rod element $e$ evaluated at quadrature sample $(s_p, \phi_q)$, holding the parallel-transported Bishop frame $(\mathbf{d}_1, \mathbf{d}_2)$ fixed within each Newton linearization (and refreshing it every outer Newton iteration), proxy vertex $\mathbf{V}_{pq}(\bq)$ depends analytically on nodal centerlines $\bx_a$, tangents $\bt_a$, twist $\theta_a$, and cross-section modes $(\alpha_{0,a}, \alpha_{2,a}, \beta_{2,a})$ ($a \in \{0, 1\}$, Figure~\ref{fig:s_roadmap}c). Its frozen-Bishop-frame sparse Jacobian blocks are:
 \begin{equation}
   \frac{\partial \mathbf{V}_{pq}}{\partial \bx_a} = H_{a0}(\xi_p)\mathbf{I}_3, \qquad
   \frac{\partial \mathbf{V}_{pq}}{\partial \bt_a} = \Delta s\, H_{a1}(\xi_p)\mathbf{I}_3,
@@ -222,6 +236,46 @@ On the 3-olive borosilicate glass barb, let $d(s) = r_{\mathrm{in}}(1+\alpha_0(s
 \end{equation}
 guaranteeing strict convexity and an infinite energy wall as $d \to 0^+$.
 
+\subsection{Theorem~2 Proof: Curved-Trajectory Conservative CCD}
+\label{sec:s_ccd}
+
+Given step endpoints $\bq^k \to \bq^{k+1}$ satisfying the non-wrapping twist precondition $\max_i |\theta_i(1) - \theta_i(0)| < \pi$ (enforced directly by step rejection in \texttt{certify\_curved\_trajectory\_step}), let $\mathbf{V}(0) = \mathbf{W}(\bq^k)$ and $\mathbf{V}(1) = \mathbf{W}(\bq^{k+1})$. For 2D bicubic Hermite shells, $\mathbf{V}_{\mathrm{2D}}(\tau) = \mathbf{W}_{\mathrm{2D}}((1-\tau)\bq_{\mathrm{2D}}^k + \tau\bq_{\mathrm{2D}}^{k+1})$ is affine in $\tau$, so $\mathbf{V}_{\mathrm{2D}}''(\tau) \equiv \mathbf{0}$ and $\delta_{\mathrm{2D}} \equiv 0$ identically (verified to $0.0$\,m across $100$ random shell steps). For 1D hollow rods, ring $p$ connects exact endpoint frames $\mathbf{R}_p(0), \mathbf{R}_p(1) \in SO(3)$ via the constant-rate geodesic $\mathbf{R}_p(\tau) = \mathbf{R}_p(0)\exp(\tau\psi_p[\mathbf{k}_p]_\times)$ ($\psi_p = \arccos(\frac{1}{2}(\operatorname{tr}(\mathbf{R}_p(0)^\top\mathbf{R}_p(1)) - 1)) \in [0,\pi]$, $\|\mathbf{k}_p\|_2 = 1$), linearly interpolated centerlines $\bx_p(\tau)$, and linearly interpolated modes $\boldsymbol{\alpha}_p(\tau) = [\alpha_0(\tau), \alpha_2(\tau), \beta_2(\tau)]^\top$:
+\begin{equation}
+  \mathbf{V}_{pq}(\tau) = \bx_p(\tau) + \mathbf{R}_p(\tau)\,\mathbf{u}_{pq}(\tau), \qquad \tau \in [0, 1],
+  \label{eq:s_homotopy}
+\end{equation}
+where $\mathbf{u}_{pq}(\tau) = r_0[(1 + \alpha_0 + c)\hat{\mathbf{e}}_r(\phi_q) + \frac{1}{2}s\hat{\mathbf{e}}_\phi(\phi_q)]$ with $c = \alpha_2\cos 2\phi_q + \beta_2\sin 2\phi_q$, $s = -\alpha_2\sin 2\phi_q + \beta_2\cos 2\phi_q$, and $c^2 + s^2 = \zeta^2$. Since $|c| \le \zeta$ and $|s| \le \zeta$, the triangle inequality gives $\|\mathbf{u}_{pq}(\tau)\|_2 \le r_0(1 + |\alpha_0(\tau)| + \frac{3}{2}\zeta(\tau)) \triangleq r_0 U(\boldsymbol{\alpha}_p(\tau))$ and $\|\mathbf{u}_{pq}'(\tau)\|_2 \le r_0(|\Delta\alpha_{0,p}| + \frac{3}{2}\sqrt{\Delta\alpha_{2,p}^2 + \Delta\beta_{2,p}^2}) \triangleq r_0 \Delta U_p$.
+
+\paragraph{Proof of Theorem~2.}
+Because $\bx_p'' \equiv \mathbf{0}$, $\mathbf{u}_{pq}'' \equiv \mathbf{0}$, $\mathbf{R}_p'(\tau) = \psi_p\mathbf{R}_p(\tau)[\mathbf{k}_p]_\times$, and $\mathbf{R}_p''(\tau) = \psi_p^2\mathbf{R}_p(\tau)[\mathbf{k}_p]_\times^2$ with $\|[\mathbf{k}_p]_\times\|_2 = 1$, differentiating~\eqref{eq:s_homotopy} twice gives
+\begin{equation}
+  \|\mathbf{V}_{pq}''(\tau)\|_2 = \|\mathbf{R}_p''\mathbf{u}_{pq} + 2\mathbf{R}_p'\mathbf{u}_{pq}'\|_2 \le r_0\big(\psi_p^2 U_{\max,p} + 2\psi_p\Delta U_p\big),
+  \label{eq:s_vdd}
+\end{equation}
+where $U_{\max,p} = \max(U(\boldsymbol{\alpha}_p(a)), U(\boldsymbol{\alpha}_p(b)))$ by convexity of $U(\cdot)$ on $[a,b]$. By the Peano kernel theorem for linear interpolation $\mathbf{L}_{ab}(\tau) = \frac{b-\tau}{h}\mathbf{V}(a) + \frac{\tau-a}{h}\mathbf{V}(b)$ ($h = b-a$), every proxy vertex satisfies
+\begin{equation}
+\begin{aligned}
+  \|\mathbf{V}_{pq}(\tau) - \mathbf{L}_{ab,pq}(\tau)\|_2
+  &\le \frac{h^2}{8}\sup_{\xi \in [a,b]}\|\mathbf{V}_{pq}''(\xi)\|_2 \\
+  &\le \frac{1}{8}\max_p r_0\big(\Psi_{p,ab}^2 U_{\max,p} + 2\Psi_{p,ab}\Delta U_{p,ab}\big) \triangleq \delta_{ab},
+\end{aligned}
+  \label{eq:s_peano}
+\end{equation}
+with $\Psi_{p,ab} = h\psi_p$ and $\Delta U_{p,ab} = h\Delta U_p$. Any interior point $\mathbf{x}_\Delta(\tau) = \sum_{j=1}^3 w_j\mathbf{V}_{i_j}(\tau)$ ($w_j \ge 0, \sum w_j = 1$) of any proxy triangle inherits the identical bound $\|\mathbf{x}_\Delta(\tau) - \mathbf{L}_{ab,\Delta}(\tau)\|_2 \le \sum_j w_j\delta_{ab} = \delta_{ab}$. Therefore, if Tight-Inclusion CCD certifies $\mathrm{TOI}=1$ on linear chord $(\mathbf{V}(a), \mathbf{V}(b))$ with $\mathrm{min\_distance} = 2\delta_{ab}$, then for any two points $\mathbf{p}(\tau), \mathbf{q}(\tau)$ on non-adjacent proxy triangles and every $\tau \in [a,b]$,
+\begin{equation}
+\begin{aligned}
+  \|\mathbf{p}(\tau) - \mathbf{q}(\tau)\|_2
+  &\ge \|\mathbf{L}_{ab}(\mathbf{p})(\tau) - \mathbf{L}_{ab}(\mathbf{q})(\tau)\|_2 - 2\delta_{ab} \\
+  &> 2\delta_{ab} - 2\delta_{ab} = 0,
+\end{aligned}
+  \label{eq:s_tri}
+\end{equation}
+certifying continuous intersection-free proxy isotopy on $[a,b]$ (static discrepancy against the smooth surface—circumferential sagitta $(1+\alpha_0+\zeta)r_0(1-\cos(\pi/n_\phi))$ plus axial/patch curvature error—is accommodated by a heuristic safety margin inside $\hat{d}$). \hfill$\square$
+
+\begin{takeaway}[togAmber]{Stress Verification — 500 Peano Trials \& 100 Adversarial Twist Blade Trials}
+Across $500$ random large-deformation 1D tube steps, Eq.~\eqref{eq:s_peano} achieves \textbf{100.0\% bound satisfaction} ($0$ violations, mean tightness $\delta_{\mathrm{true}}/\delta_{ab} = 0.569$, exact $4\times$/level decay $6.14 \to 1.43 \to 0.35 \to 0.09$\,mm). On $100$ adversarial $150^\circ\text{--}176^\circ$ ovalized-tube grazing-blade trials, naive linear Tight-Inclusion CCD tunnels \textbf{100/100} times ($6.31$\,ms), whereas our Adaptive Dyadic Curved Conservative CCD achieves \textbf{0/100} tunneling (mean $9.05$ chords, $3.53$\,s mean check time due to inflated grazing queries), while incurring only \textbf{4.97\%} overhead ($16.5$\,ms, $1.0$ mean chords/step) in normal live 1D--1D contact dynamics (main Figure~3).
+\end{takeaway}
+
 \subsection{One-Solve Implicit Adjoint Differentiation}
 \label{sec:s_adjoint}
 
@@ -232,6 +286,27 @@ At any converged static equilibrium or implicit backward-Euler step satisfying $
 \end{equation}
 requiring exactly one sparse linear solve regardless of the number of forward Newton iterations or parameter dimension $|\btheta|$.
 
+\vspace{6pt}
+\captionof{table}{\textbf{Theorem~2 Curved-Trajectory Conservative CCD Stress Summary.} Complete verification across $500$ random 1D tube steps, $100$ random 2D shell steps, $100$ adversarial high-twist grazing-blade trials, and live 1D--1D dynamics.}
+\label{tab:s_ccd_stress}
+\vspace{-4pt}
+\begin{center}
+  \footnotesize
+  \setlength{\tabcolsep}{3.6pt}
+  \rowcolors{2}{togRow}{white}
+  \begin{tabular}{@{}lrr@{}}
+  \toprule
+  \rowcolor{white}
+  \textbf{Verification Regime} & \textbf{Linear CCD} & \textbf{Ours Curved CCD} \\
+  \midrule
+  1D Peano Bound ($500$ trials) & — & \textbf{500/500 (0 viol.)} \\
+  2D Shell Affinity ($100$ trials) & Exact ($0.0$\,m) & \textbf{Exact ($0.0$\,m)} \\
+  Adversarial Twist ($100$ trials) & 100/100 ($6.3$\,ms) & \textbf{0/100 ($3.53$\,s, $9.1$ ch.)} \\
+  Live 1D--1D Contact ($16$ steps) & — & \textbf{0/16 ($1.0$ ch., $4.97\%$)} \\
+  \bottomrule
+  \end{tabular}
+\end{center}
+
 % ==============================================================================
 % PAGE 3: Fig. S2 (4x5 Hero Filmstrips) + Monolithic Algorithms 1 & 2
 % ==============================================================================
@@ -240,11 +315,11 @@ requiring exactly one sparse linear solve regardless of the number of forward Ne
   \label{sec:s_alg}
   \vspace{1pt}
   \begin{center}
-    \includegraphics[width=0.87\textwidth]{figS2_hero_temporal_filmstrips.pdf}
+    \includegraphics[width=0.79\textwidth]{figS2_hero_temporal_filmstrips.pdf}
   \end{center}
   \vspace{-7pt}
   \captionof{figure}{\textbf{Dynamic Temporal Filmstrips Across Four Multi-Physics Hero Benchmarks ($t \in [0.00, 1.00]$, Cycles OptiX Pure-White Studio).}
-  Every multi-body contact scenario is integrated monotonically by Algorithm~1 with official \texttt{ipctk} Tight-Inclusion CCD and verified zero-intersection across 100\% of frames (Table~\ref{tab:s_solver_health}).
+  Every multi-body contact scenario is integrated monotonically by Algorithm~1 with Adaptive Dyadic Curved-Trajectory Conservative CCD (Theorem~2) and verified zero-intersection across 100\% of frames (Table~\ref{tab:s_solver_health}).
   \textbf{Hero~1}: 3-way Brazier kink snap-through ($60.6\%$ ovalization at $t=0.50$) and full elastic cross-section rebound ($0.5\%$ residual at $t=1.00$).
   \textbf{Hero~2}: Tight 1D--1D hollow-tube reef knot exhibiting $61.1\%$ localized pinch ovalization with strictly zero wall self-penetration.
   \textbf{Hero~5}: Upgraded 12-brass-grommet plush linen pouch enclosing a falling brass payload under monolithic 1D--2D--rigid IPC ($+2.44$\,mm min gap).
@@ -258,16 +333,16 @@ requiring exactly one sparse linear solve regardless of the number of forward Ne
 \textbf{Output:} Intersection-free next state $\bq^{n+1}$ with monotone descent.\\[-3pt]
 \rule{\linewidth}{0.4pt}\vspace{2pt}
 \begin{enumerate}[leftmargin=13pt, itemsep=1.1pt, topsep=1pt, parsep=0pt]
-  \item Predict inertial target $\tilde{\bq} \leftarrow 2\bq^n - \bq^{n-1}$; set $\bq \leftarrow \bq^n$, $\lambda_{\mathrm{LM}} \leftarrow 10^{-5}$.
+  \item Predict inertial target $\tilde{\bq} \leftarrow 2\bq^n - \bq^{n-1}$; apply Dirichlet BCs via Theorem~2 Curved-CCD-certified ramp $\bq^n \to \bq_{\mathrm{BC}}$; set $\lambda_{\mathrm{LM}} \leftarrow 10^{-5}$.
   \item Refresh parallel-transport Bishop frames $\mathbf{d}_1(\bq), \mathbf{d}_2(\bq)$ and proxy surface $\mathbf{V}^0 = \mathbf{W}(\bq^n)$.
   \item \textbf{for} Newton iteration $k = 0, \dots, k_{\max}-1$ \textbf{do}
   \item \quad Assemble $(W_{\mathrm{1D}}, \bg_{\mathrm{1D}}, \bH_{\mathrm{1D}})$ and $(W_{\mathrm{2D}}, \bg_{\mathrm{2D}}, \bH_{\mathrm{2D}})$ on Warp CUDA.
-  \item \quad Evaluate $\mathbf{V} = \mathbf{W}(\bq)$, sparse $\bJ_W$, and \texttt{ipctk} barrier/friction $(\bg_V, \bH_V^{\mathrm{PSD}})$.
+  \item \quad Evaluate $\mathbf{V} = \mathbf{W}(\bq)$, frozen-Bishop $\bJ_W$, and \texttt{ipctk} barrier/friction $(\bg_V, \bH_V^{\mathrm{PSD}})$.
   \item \quad Pull back $\bg \leftarrow \bg_{\mathrm{int}} + \bJ_W^\top \bg_V + \bg_{\mathrm{barb}}$; $\bH \leftarrow \bH_{\mathrm{int}} + \bJ_W^\top \bH_V^{\mathrm{PSD}} \bJ_W + \bH_{\mathrm{barb}}$.
   \item \quad \textbf{if} $\|\bg_{\mathrm{free}}\|_\infty < \tau_{\mathrm{tol}}$ \textbf{then break}.
   \item \quad Solve $(\bH_{\mathrm{free}} + \lambda_{\mathrm{LM}}\mathbf{I})\,\Delta \bq_{\mathrm{free}} = -\bg_{\mathrm{free}}$ (sparse LU / Warp PCG).
-  \item \quad Compute Tight-Inclusion CCD cap $\eta_{\mathrm{CCD}} = 0.8\,\mathrm{TOI}(\mathbf{W}(\bq), \mathbf{W}(\bq + \Delta\bq))$.
-  \item \quad Armijo backtrack $\alpha \in \{\eta_{\mathrm{CCD}}, \tfrac{1}{2}\eta_{\mathrm{CCD}}, \dots\}$ until $E_{\mathrm{IP}}(\bq+\alpha\Delta\bq) \le E_{\mathrm{IP}}(\bq) - c_1\alpha|\bg^\top\Delta\bq|$ and inner-bore $d(s) > 2\,\mu\mathrm{m}$.
+  \item \quad Compute initial linear CCD upper cap $\eta_0 = 0.8\,\mathrm{TOI}(\mathbf{W}(\bq), \mathbf{W}(\bq + \Delta\bq))$.
+  \item \quad Armijo backtrack $\alpha \in \{\eta_0, \tfrac{1}{2}\eta_0, \dots\}$ until $\bq_{\mathrm{try}} = \bq + \alpha\Delta\bq$ passes Theorem~2 Curved-Trajectory Conservative CCD (\texttt{cert.certified = True}, $|\Delta\theta| < \pi$, $\mathrm{min\_distance} = 2\delta_{ab}$), $E_{\mathrm{IP}}(\bq_{\mathrm{try}}) \le E_{\mathrm{IP}}(\bq) - c_1\alpha|\bg^\top\Delta\bq|$, and inner-bore $d(s) > 2\,\mu\mathrm{m}$.
   \item \quad Update $\bq \leftarrow \bq + \alpha\Delta\bq$; refresh Bishop frames; adapt $\lambda_{\mathrm{LM}}$.
   \item \textbf{end for}
   \item Assert \texttt{ipctk.has\_intersections}$(\mathbf{W}(\bq)) = \texttt{False}$; return $\bq^{n+1} \leftarrow \bq$.
@@ -298,18 +373,18 @@ requiring exactly one sparse linear solve regardless of the number of forward Ne
   \label{sec:s_abl}
   \vspace{2pt}
   \begin{center}
-    \includegraphics[width=0.96\textwidth]{figS3_barb_phase_and_macro.pdf}
+    \includegraphics[width=0.83\textwidth]{figS3_barb_phase_and_macro.pdf}
   \end{center}
   \vspace{-6pt}
   \captionof{figure}{\textbf{3-Olive Glass Barb Dynamic Insertion Filmstrip, 4K Inner-Bore Macro Loupe, and Coulomb Friction Phase Transition.}
-  \textbf{(a1--a4)}~Pure-white Cycles sequence comparing physical silicone friction ($\mu = 0.85$, top amber hose, hands-off self-locking) against frictionless falsification ($\mu = 0.0$, bottom steel-blue hose, complete elastic slip-off upon release).
+  \textbf{(a1--a4)}~Pure-white Cycles sequence of Hero~4 ($r_{\mathrm{in}} = 3.4$\,mm, $+65.4\%$ peak dynamic hoop) comparing physical silicone friction ($\mu = 0.85$, top amber hose, hands-off self-locking) against frictionless falsification ($\mu = 0.0$, bottom steel-blue hose, complete elastic slip-off upon release).
   \textbf{(b)}~Circular 4K macro loupe zooming directly onto the olive-1 neck confirms zero silicone-into-glass penetration ($\ge +2.0\,\mu\mathrm{m}$ bore clearance).
-  \textbf{(c)}~Sweeping $\mu \in [0.00, 1.00]$ reveals a sharp linear phase transition crossing hose weight $W = 0.35$\,N at $\mu_{\mathrm{crit}} = 0.084$.
+  \textbf{(c)}~Friction sweep $\mu \in [0.00, 1.00]$ on a tighter-fit $r_{\mathrm{in}} = 3.0$\,mm laboratory hose ($+86.6\%$ hoop interference) reveals a sharp linear phase transition crossing hose weight $W = 0.35$\,N at $\mu_{\mathrm{crit}} = 0.084$.
   \textbf{(d)}~Inner-bore clearance remains strictly fixed on the $+2.0\,\mu\mathrm{m}$ CCD feasibility floor across every friction coefficient.}
   \label{fig:s_barb_phase}
   \vspace{6pt}
   \captionof{table}{\textbf{Complete Solver Stability, Minimum Clearance, and Zero-Intersection Audit Across All Six Rendered Hero Benchmarks.}
-  Every multi-body contact scenario enforces official \texttt{ipctk} Tight-Inclusion CCD and passes post-frame-refresh intersection auditing across 100\% of simulated frames.}
+  Every multi-body contact scenario enforces Adaptive Dyadic Curved-Trajectory Conservative CCD (Theorem~2) and passes post-frame-refresh intersection auditing across 100\% of simulated frames.}
   \label{tab:s_solver_health}
   \vspace{-4pt}
   \begin{center}
@@ -325,7 +400,7 @@ requiring exactly one sparse linear solve regardless of the number of forward Ne
     Hero~4 (3-Olive Glass Barb) & 1D--Rigid Inner-Bore Barrier & 110 & 66 & +65.4\% hoop ($\mu{=}0.85$) & +0.002\,mm & \textbf{0 / 66} & \pill{PASS} \\
     Hero~5 (Linen Pouch + Sphere) & 1D--2D--Rigid Monolithic IPC & 1,742 & 96 & 57.1\% rim contraction & +2.438\,mm & \textbf{0 / 96} & \pill{PASS} \\
     Hero~6 (Chemistry Lab Bench) & Dual Barb + Dual Braided Hoses & 420 & 96 & +68.1\% hoop expansion & +0.002\,mm & \textbf{0 / 96} & \pill{PASS} \\
-    Hero~7 (Aniso $C^1$-3DGS) & 1D Brazier + Differentiable 3DGS & 250 & 72 & 61.9\% oval (+3.42\,dB PSNR) & N/A (free) & \textbf{0 / 72} & \pill{PASS} \\
+    Hero~7 (Aniso $C^1$-3DGS) & 1D Brazier + Differentiable 3DGS & 250 & 72 & 61.9\% oval (+3.43\,dB PSNR) & N/A (free) & \textbf{0 / 72} & \pill{PASS} \\
     \bottomrule
     \end{tabular}
   \end{center}
@@ -335,7 +410,7 @@ requiring exactly one sparse linear solve regardless of the number of forward Ne
 \subsection{Ablation 1: 3-Olive Glass Barb Friction Phase Transition ($\mu$ Sweep)}
 \label{sec:s_abl_barb}
 
-To confirm that hands-off glass-barb self-locking emerges purely from radial hoop clamping coupled with physical Coulomb friction—rather than sticky kinematic constraints or penalty tunneling—we sweep $\mu \in [0.00, 1.00]$ across $11$ operating points on our $110$-DOF hollow silicone hose ($r_{\mathrm{in}} = 3.0$\,mm, $r_{\mathrm{out}} = 4.6$\,mm, weight $W = 0.35$\,N) seated onto the 3-olive borosilicate barb (Figure~\ref{fig:s_barb_phase}).
+To confirm that hands-off glass-barb self-locking emerges purely from radial hoop clamping coupled with physical Coulomb friction—rather than sticky kinematic constraints or penalty tunneling—we sweep $\mu \in [0.00, 1.00]$ across $11$ operating points on a tighter-fit $110$-DOF laboratory silicone hose ($r_{\mathrm{in}} = 3.0$\,mm, $r_{\mathrm{out}} = 4.6$\,mm, weight $W = 0.35$\,N; distinct from Hero~4's $r_{\mathrm{in}} = 3.4$\,mm bench hose shown in Figure~\ref{fig:s_barb_phase}a--b) seated onto the 3-olive borosilicate barb.
 
 Across every friction value, the $+86.58\%$ radial interference expansion over the three olive crests produces an invariant normal clamping load $F_n = 4.191$\,N, yielding an exact analytical phase transition at $\mu_{\mathrm{crit}} = W / F_n = 0.0835$. Below $\mu_{\mathrm{crit}}$ (Table~\ref{tab:s_mu_sweep}), elastic hoop recoil expels the hose completely; above $\mu_{\mathrm{crit}}$, pull-off capacity rises linearly to $4.191$\,N ($11.97\times$ safety factor at $\mu = 1.00$) while bore clearance stays locked at $+2.0\,\mu\mathrm{m}$.
 
@@ -376,9 +451,9 @@ Across every friction value, the $+86.58\%$ radial interference expansion over t
     \includegraphics[width=0.98\textwidth]{figS4_tension_field_visual_ablation.pdf}
   \end{center}
   \vspace{-6pt}
-  \captionof{figure}{\textbf{3D Visual and Quantitative Ablation of Pipkin--Steigmann Tension-Field Relaxation on Real PhysTwin Cloth (\texttt{single\_lift\_cloth\_1}).}
-  \textbf{(a)}~Pure-white Cycles OptiX 3D comparison at peak unseen-future lift ($t = 0.90$): real 3-camera Intel RealSense D455 RGB-D point cloud (left, sapphire blue) vs.\ classical StVK ($\gamma_c = 1.0$, crimson, exhibiting severe rigid umbrella locking), intermediate relaxation ($\gamma_c = 0.10$, ochre), and our optimal Pipkin--Steigmann tension-field shell ($\gamma_c = 0.004$, emerald, collapsing smoothly into the natural narrow drape cone).
-  \textbf{(b)}~Unseen-future 3D L2 and Chamfer errors drop sharply as $\gamma_c$ decreases, cutting Chamfer by $44.4\%$ ($32.58 \to 18.10$\,mm) to beat PhysTwin's $16{,}470$-DOF official rollout ($19.30$\,mm) with $28\times$ fewer DOFs.
+  \captionof{figure}{\textbf{3D Visual and Quantitative Ablation of Tension-Field Relaxation on Real PhysTwin Cloth (\texttt{single\_lift\_cloth\_1}).}
+  \textbf{(a)}~Pure-white Cycles OptiX 3D comparison at peak unseen-future lift ($t = 0.90$): real 3-camera Intel RealSense D455 RGB-D point cloud (left, sapphire blue) vs.\ classical StVK ($\gamma_c = 1.0$, crimson, exhibiting severe rigid umbrella locking), intermediate relaxation ($\gamma_c = 0.10$, ochre), and our optimal tension-field shell ($\gamma_c = 0.004$, emerald, collapsing smoothly into the natural narrow drape cone).
+  \textbf{(b)}~Unseen-future 3D L2 and Chamfer errors drop sharply as $\gamma_c$ decreases, cutting Chamfer by $44.0\%$ ($33.40 \to 18.72$\,mm) to beat PhysTwin's $16{,}470$-DOF official rollout ($19.30$\,mm) with $28\times$ fewer DOFs.
   \textbf{(c)}~Final radial drape spread cleanly escapes StVK umbrella locking ($77.3$\,mm) toward natural conical collapse.}
   \label{fig:s_tf_visual}
   \vspace{8pt}
@@ -386,16 +461,16 @@ Across every friction value, the $+86.58\%$ radial interference expansion over t
 
 When a real square woven cloth is lifted from a single central fingertip pinch (\texttt{single\_lift\_cloth\_1}), circumferential circles around the apex undergo severe compressive hoop strain while radial meridians remain taut. Classical Saint Venant--Kirchhoff (StVK, $\gamma_c = 1.0$) penalizes compressive membrane strain symmetrically to tension; on a coarse $6{\times}6$ bicubic patch mesh ($588$ DOFs), sub-grid micro-wrinkles cannot form to relieve hoop compression, forcing the cloth to lock open like a stiff inverted umbrella (Figure~\ref{fig:s_tf_visual}a, crimson).
 
-Holding all other identified physical parameters fixed ($D_m = 180$\,N/m, $D_b = 2.5\times 10^{-5}$\,N$\cdot$m, $c_d = 0.45$, $\mu = 1.40$), Figure~\ref{fig:s_tf_visual}b--c and Table~\ref{tab:s_tf_table} sweep $\gamma_c \in [1.0, 0.002]$. Relaxing $\gamma_c \to 0.004$ relieves circumferential compressive locking without sacrificing radial inextensibility, cutting unseen-future Chamfer distance by \textbf{44.4\%} ($32.58 \to 18.10$\,mm) and L2 error from $71.28 \to 55.14$\,mm.
+Holding all other identified physical parameters fixed ($D_m = 180$\,N/m, $D_b = 2.5\times 10^{-5}$\,N$\cdot$m, $c_d = 0.45$, $\mu = 1.40$), Figure~\ref{fig:s_tf_visual}b--c and Table~\ref{tab:s_tf_table} sweep $\gamma_c \in [1.0, 0.002]$ using the exact same Newton--Armijo loop as main Table~3. Relaxing $\gamma_c \to 0.004$ relieves circumferential compressive locking without sacrificing radial inextensibility, cutting unseen-future Chamfer distance by \textbf{44.0\%} ($33.40 \to 18.72$\,mm) and L2 error from $71.60 \to 55.59$\,mm.
 
 \newpage
 
 \begin{takeaway}[togEmerald]{Key Takeaway — Sub-Grid Wrinkling on Coarse $C^1$ Shells}
-Pipkin--Steigmann tension-field relaxation acts as a mathematically exact homogenized sub-grid wrinkling law: it allows a coarse $588$-DOF $C^1$ bicubic shell to match real-world conical cloth collapse better than a $16{,}470$-DOF particle spring-mass twin ($18.10$\,mm vs.\ $19.30$\,mm Chamfer), eliminating the need for dense remeshing.
+Tension-field relaxation acts as a homogenized sub-grid wrinkling law: it allows a coarse $588$-DOF $C^1$ bicubic shell to beat a $16{,}470$-DOF particle spring-mass twin on unseen-future Chamfer ($18.72$\,mm vs.\ $19.30$\,mm), eliminating the need for dense remeshing. (Because parallel GPU \texttt{float64} atomic-add summation introduces minor $\pm 0.5$\,mm variance across chaotic buckling frames, main Table~3, Table~\ref{tab:s_tf_table}, and Table~\ref{tab:s_phystwin_params} share the exact same evaluated rollout.)
 \end{takeaway}
 
 \vspace{2pt}
-\captionof{table}{\textbf{Pipkin--Steigmann Compressive Scale ($\gamma_c$) Sweep on Real PhysTwin \texttt{single\_lift\_cloth\_1}.} Ground-truth RGB-D spread is $55.3$\,mm; PhysTwin official $16{,}470$-DOF test Chamfer is $19.30$\,mm.}
+\captionof{table}{\textbf{Tension-Field Compressive Scale ($\gamma_c$) Sweep on Real PhysTwin \texttt{single\_lift\_cloth\_1}.} Ground-truth RGB-D spread is $55.3$\,mm; PhysTwin official $16{,}470$-DOF test Chamfer is $19.30$\,mm. Row $\gamma_c = 0.004$ matches main Table~3 and Table~\ref{tab:s_phystwin_params} identically.}
 \label{tab:s_tf_table}
 \vspace{-4pt}
 \begin{center}
@@ -407,13 +482,13 @@ Pipkin--Steigmann tension-field relaxation acts as a mathematically exact homoge
   \rowcolor{white}
   $\gamma_c$ & \textbf{Train L2} & \textbf{Test L2} & \textbf{Test Chamfer} & \textbf{Spread} \\
   \midrule
-  1.000 (StVK) & 15.85\,mm & 71.28\,mm & 32.58\,mm & 77.32\,mm \\
-  0.300 & 16.02\,mm & 62.27\,mm & 23.50\,mm & 62.44\,mm \\
-  0.100 & 15.52\,mm & 66.61\,mm & 26.69\,mm & 54.07\,mm \\
-  0.030 & 16.10\,mm & 63.13\,mm & 22.45\,mm & 42.25\,mm \\
-  0.010 & 15.19\,mm & 57.36\,mm & 19.62\,mm & 31.72\,mm \\
-  \textbf{0.004 (Ours)} & \textbf{14.89\,mm} & \textbf{55.14\,mm} & \textbf{18.10\,mm} & 33.82\,mm \\
-  0.002 & 15.55\,mm & 55.22\,mm & 18.38\,mm & 29.89\,mm \\
+  1.000 (StVK) & 15.93\,mm & 71.60\,mm & 33.40\,mm & 77.27\,mm \\
+  0.300 & 16.00\,mm & 62.49\,mm & 23.13\,mm & 62.64\,mm \\
+  0.100 & 15.52\,mm & 66.72\,mm & 26.74\,mm & 53.98\,mm \\
+  0.030 & 16.11\,mm & 62.79\,mm & 22.51\,mm & 42.41\,mm \\
+  0.010 & 15.16\,mm & 57.56\,mm & 19.90\,mm & 29.64\,mm \\
+  \textbf{0.004 (Ours)} & \textbf{15.32\,mm} & \textbf{55.59\,mm} & \textbf{18.72\,mm} & 34.09\,mm \\
+  0.002 & 15.58\,mm & 55.35\,mm & 19.00\,mm & 31.53\,mm \\
   \bottomrule
   \end{tabular}
 \end{center}
@@ -505,7 +580,7 @@ Across $h/R \in [0.06, 0.128]$ (standard thin-walled laboratory tubing and silic
     \texttt{single\_lift\_rope} & 1D Rod & 130 & $EA = 750.0$\,N & $EI = 6.000$\,mN$\cdot$m$^2$ & — & 0.450 & 0.739 & 6.55\,mm & 27.96 / \textbf{7.97} \\
     \texttt{rope\_double\_hand} & 1D Rod & 130 & $EA = 750.0$\,N & $EI = 0.191$\,mN$\cdot$m$^2$ & — & 1.388 & 0.260 & 12.52\,mm & 15.01 / 6.82 \\
     \texttt{double\_lift\_cloth\_1} & 2D Shell & 588 & $D_m = 180.0$\,N/m & $D_b = 4.5\times 10^{-5}$\,N$\cdot$m & 1.000 & 0.442 & 1.396 & 4.39\,mm & 22.08 / 9.77 \\
-    \texttt{single\_lift\_cloth\_1} & 2D Shell & 588 & $D_m = 180.0$\,N/m & $D_b = 2.5\times 10^{-5}$\,N$\cdot$m & 0.004 & 0.450 & 1.400 & 15.09\,mm & 56.05 / \textbf{19.07} \\
+    \texttt{single\_lift\_cloth\_1} & 2D Shell & 588 & $D_m = 180.0$\,N/m & $D_b = 2.5\times 10^{-5}$\,N$\cdot$m & 0.004 & 0.450 & 1.400 & 15.32\,mm & 55.59 / \textbf{18.72} \\
     \bottomrule
     \end{tabular}
   \end{center}
@@ -520,7 +595,7 @@ Figure~\ref{fig:s_phystwin_gallery} presents the full visual rollout across all 
 \newpage
 
 \begin{takeaway}[togEmerald]{Strict Zero-Leakage Real-World State Compression}
-Across all four real Intel RealSense D455 episodes (Table~\ref{tab:s_phystwin_params}), \textsc{HermiteTwin-Uni} compresses state dimensionality by \textbf{$24.2\text{--}37.6\times$} compared to PhysTwin's spring-mass particle twins ($130\text{--}588$ DOFs vs.\ $3{,}744\text{--}16{,}470$ DOFs) while matching mean unseen-future L2 within $2.0$\,mm and directly surpassing PhysTwin's official Chamfer accuracy on both 1D rope (\texttt{single\_lift\_rope}: $7.97$ vs.\ $8.05$\,mm) and 2D cloth (\texttt{single\_lift\_cloth\_1}: $19.07$ vs.\ $19.30$\,mm).
+Across all four real Intel RealSense D455 episodes (Table~\ref{tab:s_phystwin_params}), \textsc{HermiteTwin-Uni} compresses state dimensionality by \textbf{$24.2\text{--}37.6\times$} (mean per-episode $29.7\times$) compared to PhysTwin's spring-mass particle twins ($130\text{--}588$ DOFs vs.\ $3{,}744\text{--}16{,}470$ DOFs) while matching mean unseen-future L2 within $1.90$\,mm and directly surpassing PhysTwin's official Chamfer accuracy on both 1D rope (\texttt{single\_lift\_rope}: $7.97$ vs.\ $8.05$\,mm) and 2D cloth (\texttt{single\_lift\_cloth\_1}: $18.72$ vs.\ $19.30$\,mm).
 \end{takeaway}
 
 % ==============================================================================
@@ -529,52 +604,50 @@ Across all four real Intel RealSense D455 episodes (Table~\ref{tab:s_phystwin_pa
 \twocolumn[{%
   \subsection{Coltraro (IJRR 2025) High-Curvature Filmstrips \& Real Lab Video}
   \label{sec:s_coltraro}
-  \vspace{2pt}
+  \vspace{1pt}
   \begin{center}
-    \includegraphics[width=0.90\textwidth]{figS7_coltraro_and_lab_gallery.pdf}
+    \includegraphics[width=0.65\textwidth]{figS7_coltraro_and_lab_gallery.pdf}
   \end{center}
-  \vspace{-6pt}
+  \vspace{-7pt}
   \captionof{figure}{\textbf{High-Curvature Real-World Cloth MoCap Filmstrips (Coltraro et al., IJRR 2025) and Monocular Lab Distillation Progression (\texttt{BV17t4y1V7XH}).}
-  \textbf{(a)}~Zero-shot $90^\circ$ tabletop fold on real polyester (120\,Hz OptiTrack MoCap GT in blue vs.\ full-Hessian Grinspun $C^0$ Discrete Shells in red vs.\ our $C^1$ Kirchhoff--Love shell in green): $C^0$ develops sharp triangular hinge lock at $t \ge 0.67$ ($105.6$\,mm RMSE), whereas our $C^1$ shell smoothly follows the real crease ($57.7$\,mm; mean $-23.9\%$ RMSE across all 4 fabrics).
-  \textbf{(b)}~Zero-shot $\pm 50^\circ$ bilateral twist filmstrip showing our $C^1$ shell outperforming both matched-grid ($1\times$) and $2\times$-subdivided ($4\times$ triangles) Grinspun $C^0$ shells.
+  \textbf{(a)}~Zero-shot $90^\circ$ tabletop fold on real polyester (120\,Hz OptiTrack MoCap GT in blue vs.\ matched-grid Grinspun $C^0\;1\times$ in red vs.\ our $C^1\;1\times$+TF proxy-contact shell in green): $C^0\;1\times$ develops sharp triangular hinge lock at $t \ge 0.67$ ($105.6$\,mm RMSE), whereas our $C^1$ shell tracks the drape cleanly ($56.8$\,mm; mean $-23.4\%$ RMSE across all 4 fabrics).
+  \textbf{(b)}~Zero-shot $\pm 50^\circ$ bilateral twist filmstrip showing our $C^1$ shell strictly dominating full-Hessian Grinspun $C^0\;1\times\text{--}4\times$ at $11\text{--}35\times$ lower solve time (Table~\ref{tab:s_coltraro_full}).
   \textbf{(c)}~Three-stage real monocular laboratory distillation video progression: raw footage ($0.959$\,mm/px), untuned initial guess ($\mathrm{IoU} = 0.369$), and our two-stage adjoint identification (right inlet $\mathrm{IoU} = 0.848$, RMSE $3.44$\,mm; transferring zero-shot to the unseen left outlet hose at $\mathrm{IoU} = 0.855$, RMSE $4.23$\,mm).}
   \label{fig:s_coltraro_gallery}
-  \vspace{5pt}
-  \captionof{table}{\textbf{Complete Coltraro (IJRR 2025) 120\,Hz Optical MoCap 4-Fabric $\times$ 5-Regime Evaluation Matrix (3D Free-Marker RMSE in mm).}
-  Parameters $\{D_b, D_m, c_d\}$ are identified solely on gentle \texttt{A3 slow} sway and frozen across all four unseen zero-shot regimes, benchmarked against both matched-grid ($1\times$) and $2\times$-subdivided ($4\times$ triangle count) full-Hessian Grinspun $C^0$ Discrete Shells.}
+  \vspace{3pt}
+  \captionof{table}{\textbf{Complete Coltraro (IJRR 2025) Multi-Resolution Zero-Shot Accuracy--Runtime Pareto Matrix (4 Real Fabrics, 3D Free-Marker RMSE in mm / Solve Time in ms/frame).}
+  Parameters $\{D_b, D_m, c_d\}$ are identified solely on gentle \texttt{A3 slow} sway and frozen across all unseen high-curvature regimes, comparing full-Hessian Grinspun $C^0$ Discrete Shells ($1\times\text{--}4\times$) against our $C^1$ shells (nodal, proxy, proxy+TF, and $2\times$ proxy).}
   \label{tab:s_coltraro_full}
-  \vspace{-4pt}
+  \vspace{-5pt}
   \begin{center}
     \footnotesize
-    \setlength{\tabcolsep}{3.8pt}
+    \setlength{\tabcolsep}{3.3pt}
     \rowcolors{2}{togRow}{white}
-    \begin{tabular}{@{}lrrrrrrrrrrrr@{}}
+    \begin{tabular}{@{}lrrrrrrrrrrr@{}}
     \toprule
     \rowcolor{white}
-    \textbf{Fabric} & $D_b$ (N$\cdot$m) & $D_m$ & $c_d$ & \textbf{Tr.\ $C^0$/Ours} & \textbf{ZS Fast} & \textbf{ZS A2} & \textbf{Twist $C^0$} & \textbf{Twist $C^0_{2\times}$} & \textbf{Twist Ours} & \textbf{Fold $C^0$} & \textbf{Fold $C^0_{2\times}$} & \textbf{Fold Ours} \\
+    \textbf{Discretization} & \textbf{DOFs} & \textbf{Tw.\ Cot.} & \textbf{Tw.\ Den.} & \textbf{Tw.\ Woo.} & \textbf{Tw.\ Pol.} & \textbf{Tw.\ Mean} & \textbf{Tw.\ ms/f} & \textbf{Fd.\ Den.} & \textbf{Fd.\ Pol.} & \textbf{Fd.\ Mean} & \textbf{Fd.\ ms/f} \\
     \midrule
-    Cotton & 0.00108 & 207.3 & 1.86 & 14.98 / \textbf{13.12} & 32.18 / 39.44 & 25.64 / 28.92 & 14.89 & 14.95 & 26.95 & 28.05 & 27.30 & 30.62 \\
-    Denim & 0.00515 & 420.0 & 5.50 & 27.58 / 28.46 & 28.40 / 32.50 & 20.49 / 25.75 & 49.63 & 51.82 & \textbf{42.56} & 29.82 & 29.30 & \textbf{25.27} \\
-    Wool & 0.00029 & 420.0 & 5.50 & 25.71 / 25.85 & 36.34 / 38.34 & 19.28 / 22.19 & 39.48 & 34.87 & \textbf{34.06} & 47.94 & 46.41 & 47.41 \\
-    Polyester & 0.00015 & 80.0 & 5.50 & 26.29 / 31.83 & 35.16 / 37.71 & 38.12 / 43.99 & 55.16 & 54.17 & \textbf{50.14} & 105.57 & 39.56 & \textbf{57.66} \\
-    \midrule
-    \rowcolor{white}
-    \emph{\textbf{Mean}} & — & — & — & \emph{23.64 / 24.82} & \emph{33.02 / 37.00} & \emph{25.88 / 30.21} & \emph{39.79} & \emph{38.95} & \emph{\textbf{38.43}} & \emph{52.85} & \emph{35.64} & \emph{\textbf{40.24}} \\
+    Grinspun $C^0\;1\times$ & 60 & 14.89 & 49.62 & 39.48 & 55.16 & 39.79 & 30.4 & 29.81 & 105.57 & 52.58 & 30.1 \\
+    Grinspun $C^0\;2\times$ & 189 & 14.95 & 51.82 & 34.89 & 54.17 & 38.96 & 247.1 & 29.28 & 39.56 & 35.63 & 181.0 \\
+    Grinspun $C^0\;3\times$ & 390 & 15.03 & 51.26 & 36.63 & 53.46 & 39.09 & 276.8 & 29.92 & \underline{38.84} & \underline{35.09} & 258.2 \\
+    Grinspun $C^0\;4\times$ & 663 & 14.97 & 51.37 & 35.59 & 53.14 & 38.77 & 498.0 & 29.87 & 39.47 & 35.26 & 485.4 \\
+    Ours $C^1\;1\times$ (nodal) & 240 & 26.94 & 42.55 & 34.06 & 50.14 & \textbf{38.42} & 15.2 & 25.70 & 56.23 & 40.84 & \textbf{19.0} \\
+    \textbf{Ours $C^1\;1\times$ (proxy)} & \textbf{240} & 26.94 & 42.55 & 34.06 & 50.14 & \textbf{38.42} & \textbf{14.3} & 24.96 & 81.05 & 46.03 & 21.7 \\
+    \textbf{Ours $C^1\;1\times$+TF} & \textbf{240} & 29.36 & \textbf{38.74} & \textbf{31.93} & 50.28 & \textbf{37.58} & \textbf{15.9} & \textbf{24.12} & 56.81 & \textbf{40.26} & 28.6 \\
+    \textbf{Ours $C^1\;2\times$ (proxy)} & \textbf{756} & 22.96 & 42.10 & 32.32 & \textbf{49.32} & \textbf{\underline{36.67}} & \textbf{45.5} & 24.81 & 62.24 & 40.99 & 63.2 \\
     \bottomrule
     \end{tabular}
   \end{center}
-  \vspace{5pt}
+  \vspace{3pt}
 }]
 
-\noindent\textbf{High-Curvature $C^1$ Crossover.} Table~\ref{tab:s_coltraro_full} and Figure~\ref{fig:s_coltraro_gallery}a--b confirm a clear curvature-dependent crossover across all four real fabrics: while matched-grid $C^0$ tracks gentle sway accurately, our $C^1$ bicubic shell surpasses both $1\times$ and $2\times$-subdivided ($4\times$ triangle count) Grinspun $C^0$ on $\pm 50^\circ$ bilateral twist ($38.43$\,mm vs.\ $39.79$ / $38.95$\,mm) and cuts matched-grid $90^\circ$ tabletop fold RMSE by \textbf{$23.9\%$} ($40.24$ vs.\ $52.85$\,mm), halving error on flexible polyester ($57.66$ vs.\ $105.57$\,mm).
+\noindent\textbf{Multi-Resolution $C^1$ vs.\ $C^0$ Pareto Scope.} Table~\ref{tab:s_coltraro_full} and Figure~\ref{fig:s_coltraro_gallery}a--b quantify the exact regime boundary across all four fabrics: on smooth 3D $\pm 50^\circ$ bilateral twist, our $C^1$ shells strictly dominate Grinspun $C^0$ up to $4\times$ refinement ($36.67\text{--}38.42$ vs.\ $38.77$\,mm at $11\text{--}35\times$ lower solve time). On $90^\circ$ tabletop folds, $C^1\;1\times$+TF cuts matched-grid $C^0\;1\times$ error by \textbf{$23.4\%$} ($40.26$ vs.\ $52.58$\,mm) and beats $C^0\;4\times$ on stiff denim ($24.12$ vs.\ $29.87$\,mm at $18\times$ lower denim runtime: $34.7$ vs.\ $625.0$\,ms/f), while refined $C^0_{2\times\text{--}4\times}$ ($181\text{--}485$\,ms/frame) captures sharp $C^0$ creases on ultra-limp polyester ($38.8\text{--}39.6$ vs.\ $56.8$\,mm; Cotton/Wool $C^1\;1\times$+TF folds: $32.60$ / $47.49$\,mm vs.\ $C^0\;4\times$ $27.46$ / $44.23$\,mm).
 
 \newpage
-
 \section{Reproducibility \& Verification Archive}
 \label{sec:s_repro}
 
-We include a self-contained anonymized source archive (\texttt{HermiteTwin\_Uni\_\-Anonymous\_\-Verification\_Code.zip}, $47$ Python/Warp CUDA modules, scrubbed of all author metadata and local paths) with our automated \textbf{27-test GPU verification suite}:
-\begin{quote}\vspace{-1pt}\footnotesize\texttt{pytest -v tests/test\_hermitetwin\_uni\_*.py}\vspace{-1pt}\end{quote}
-All 27 tests pass on an RTX 4090 GPU in $140.2$\,s, certifying: (i)~FD gradient exactness ($<1.75\times 10^{-6}$), (ii)~exact Brazier $M_{\mathrm{crit}}$, barb self-locking ($\mu{=}0.85$) and $\mu{=}0$ slip-off, and zero-intersection \texttt{ipctk} solves, and (iii)~anisotropic $C^1$-3DGS autograd.
+We include a self-contained anonymized source archive (\texttt{HermiteTwin\_Uni\_\-Anonymous\_\-Verification\_Code.zip}, scrubbed of all author metadata and local paths) with our automated \textbf{34-test GPU verification suite} (\texttt{pytest -v tests/test\_hermitetwin\_uni\_*.py}). All 34 tests pass on an RTX 4090 GPU in $121$\,s, certifying: (i)~FD gradients ($<1.75\times 10^{-6}$), (ii)~Theorem~1 zero-bias Brazier limit point ($\mathrm{d}M/\mathrm{d}\kappa|_{\kappa_{\mathrm{crit}}} = 0$, $C^1$ transition at $\zeta_s = 0.50$, $SO(2)$ twist invariance), (iii)~Theorem~2 Peano bounds ($0$ violations), $|\Delta\theta| < \pi$ wrap guard, BC ramp CCD, adversarial twist tunneling prevention, and 2D affinity ($\delta_{\mathrm{2D}} \equiv 0$), (iv)~barb self-locking ($\mu{=}0.85$), $\mu{=}0$ slip-off, and Coltraro proxy contact, and (v)~anisotropic $C^1$-3DGS autograd.
 
 \end{document}

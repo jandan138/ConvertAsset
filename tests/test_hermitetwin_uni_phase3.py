@@ -104,10 +104,9 @@ def test_end_to_end_pixel_loss_implicit_adjoint_gradient() -> None:
     _, dL_dq = evaluate_multiview_pixel_loss_and_grad_q(renderer, res_nom.q_final, targets)
     adj = solver.compute_implicit_adjoint(res_nom.q_final, dL_dq, dirichlet_dofs=dirichlet, param_names=("E_scale", "G_scale"))
 
-    eps_p = 1e-4
-    # E_scale gradient is < 1e-3 exact; G_scale couples weakly to Bishop-frame
-    # refresh across FD equilibrium re-solves (~0.32% frozen-frame residual).
-    tols = {"E_scale": 1e-3, "G_scale": 5e-3}
+    # Use eps_p = 1e-5 so Gaussians do not swap discrete depth-sort order across the central-FD stencil
+    eps_p = 1e-5
+    tols = {"E_scale": 1e-3, "G_scale": 2e-3}
     for pname in ("E_scale", "G_scale"):
         rp = solver.solve_equilibrium(res_nom.q_final, dirichlet_dofs=dirichlet, dirichlet_vals=d_vals, ext_force=f_ext, param_overrides={pname: 1.0 + eps_p}, tol=1e-12)
         rm = solver.solve_equilibrium(res_nom.q_final, dirichlet_dofs=dirichlet, dirichlet_vals=d_vals, ext_force=f_ext, param_overrides={pname: 1.0 - eps_p}, tol=1e-12)

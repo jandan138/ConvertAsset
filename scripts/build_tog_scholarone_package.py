@@ -22,18 +22,20 @@ PAPER_DIR = REPO_ROOT / "paper"
 ANONYMOUS_README = """# HermiteTwin-Uni — Anonymous Verification Code Package (ACM TOG Submission)
 
 This anonymized archive contains the core `HermiteTwin-Uni` Warp CUDA + PyTorch + `ipctk` solver
-library and the full 27-test automated verification suite accompanying our ACM Transactions on Graphics submission.
+library and the full 34-test automated verification suite accompanying our ACM Transactions on Graphics submission.
 
 ## Directory Layout
 - `convert_asset/hermitetwin_uni/`: Unified C1-Hermite Brazier hollow-rod solver (`rod_brazier_warp.py`),
   2D bicubic Kirchhoff-Love tension-field shell solver (`shell_kl_warp.py`), monolithic sparse Newton-IPC
-  solver (`sparse_solver_v2.py`), Tight-Inclusion CCD proxy contact (`ipctk_c1_contact.py`),
-  anisotropic C1-3DGS renderer (`gsplat_c1_renderer.py`), implicit adjoint SysID (`adjoint_sysid.py`),
-  and real-world benchmark modules (`real_benchmarks/`).
-- `tests/test_hermitetwin_uni_*.py`: 27 automated unit and integration tests covering Warp-PyTorch
-  zero-copy bridges, analytical gradient vs. central finite-difference checks (< 1e-5), exact Brazier
-  M_crit (< 2.5%), 3-olive barb self-locking & mu=0 falsification, 1D-1D & 1D-2D zero-penetration IPC,
-  anisotropic 3DGS autograd, and real-world benchmark loaders.
+  solver (`sparse_solver_v2.py`), Adaptive Dyadic Curved-Trajectory Conservative CCD & proxy contact
+  (`ipctk_c1_contact.py`), anisotropic C1-3DGS renderer (`gsplat_c1_renderer.py`), implicit adjoint SysID
+  (`adjoint_sysid.py`), and real-world benchmark modules (`real_benchmarks/`).
+- `tests/test_hermitetwin_uni_*.py`: 34 automated unit and integration tests covering Warp-PyTorch
+  zero-copy bridges, analytical gradient vs. central finite-difference checks (< 1e-5), Theorem 1 exact
+  zero-bias Brazier limit point (dM/dk = 0, C1 transition at zeta_s = 0.50) and exact SO(2) material-twist
+  invariance, Theorem 2 Peano curved-trajectory CCD bounds (0 violations), |dtheta| < pi wrap rejection,
+  BC ramp certification, and adversarial curved-arc tunneling prevention, 3-olive barb self-locking &
+  mu=0 falsification, 1D-1D & 1D-2D zero-penetration IPC, anisotropic 3DGS autograd, and Coltraro proxy contact.
 
 ## Environment & Reproduction
 Requires Python 3.12+, CUDA-capable GPU, `warp-lang >= 1.19`, `torch`, `scipy`, `ipctk >= 1.6`, `pytest`.
@@ -42,7 +44,7 @@ Requires Python 3.12+, CUDA-capable GPU, `warp-lang >= 1.19`, `torch`, `scipy`, 
 pytest -v tests/test_hermitetwin_uni_*.py
 ```
 
-Expected output: `27 passed` (real-dataset tests automatically skip cleanly if external datasets are not downloaded locally).
+Expected output: `34 passed` (real-dataset tests automatically skip cleanly if external datasets are not downloaded locally).
 """
 
 
@@ -57,7 +59,7 @@ def _compile_tex(tex_stem: str, *, run_bibtex: bool = True) -> Path:
     if not pdf_p.is_file():
         raise RuntimeError(f"Failed to compile {tex_stem}.tex:\n{res.stdout[-1500:]}")
     for line in res.stdout.splitlines():
-        if "Output written" in line or "Error" in line or line.startswith("!"):
+        if any(k in line for k in ("Output written", "Error", "Undefined", "Warning: Reference", "Warning: Citation", "Overfull \\hbox")) or line.startswith("!"):
             print(f"  [{tex_stem}] {line}", flush=True)
     return pdf_p
 
@@ -94,13 +96,40 @@ def build_dual_pdfs_and_supplement(pkg_dir: Path) -> dict[str, str]:
         for fp in d.glob("*.png"):
             fp.unlink()
     subprocess.run(["pdftoppm", "-png", "-r", "150", str(p_sup), str(pg_sup / "sup")], check=True)
-    subprocess.run(["pdftoppm", "-png", "-r", "150", "-f", "1", "-l", "2", str(p_rev), str(pg_rev / "rev")], check=True)
-    print(f"  -> Rasterized {len(list(pg_sup.glob('*.png')))} supplemental pages + 2 review preview pages.", flush=True)
+    subprocess.run(["pdftoppm", "-png", "-r", "150", str(p_rev), str(pg_rev / "rev")], check=True)
+    print(f"  -> Rasterized {len(list(pg_sup.glob('*.png')))} supplemental pages + {len(list(pg_rev.glob('*.png')))} review pages.", flush=True)
     return {"review_pdf": str(out_rev), "preview_pdf": str(out_pre), "supplemental_pdf": str(out_sup)}
 
 
+def _scrub_for_double_blind(txt: str) -> str:
+    """Scrub all local workstation paths, internal repo names, scratch UUIDs, and usernames for strict double-blind safety."""
+    import re
+
+    # Replace absolute Windows/workstation paths to external datasets or scratch directories with neutral placeholders
+    txt = re.sub(
+        r'r?"[A-Za-z]:\\[^"\r\n]*(?:cpfs|antigravity|siga_phase|embodied-eval|zhuzihou)[^"\r\n]*"',
+        '"./data/external_benchmarks"',
+        txt,
+        flags=re.IGNORECASE,
+    )
+    txt = re.sub(
+        r"r?'[A-Za-z]:\\[^'\r\n]*(?:cpfs|antigravity|siga_phase|embodied-eval|zhuzihou)[^'\r\n]*'",
+        "'./data/external_benchmarks'",
+        txt,
+        flags=re.IGNORECASE,
+    )
+    txt = re.sub(r"zhuzihou", "anonymous_user", txt, flags=re.IGNORECASE)
+    txt = re.sub(r"embodied-eval-os", "anonymous-workspace", txt, flags=re.IGNORECASE)
+    txt = re.sub(r"siga_?phase\d+[a-z0-9_]*", "benchmark_data", txt, flags=re.IGNORECASE)
+    txt = re.sub(r"siga2027", "hermitetwin_uni", txt, flags=re.IGNORECASE)
+    txt = re.sub(r"C:\\Users\\Administrator", "./workspace", txt, flags=re.IGNORECASE)
+    txt = re.sub(r"I:\\cpfs", "./workspace", txt, flags=re.IGNORECASE)
+    txt = re.sub(r"\.gemini\\antigravity\\brain\\[0-9a-f-]+", "local_scratch", txt, flags=re.IGNORECASE)
+    return txt
+
+
 def build_anonymous_code_zip(pkg_dir: Path) -> Path:
-    """Package a clean anonymized source + 27-test verification zip (ZERO author names/paths/git history!)."""
+    """Package a clean anonymized source + 34-test verification zip (ZERO author names/paths/git history!)."""
     zip_p = pkg_dir / "HermiteTwin_Uni_Anonymous_Verification_Code.zip"
     include_dirs = [
         REPO_ROOT / "convert_asset" / "hermitetwin_uni",
@@ -108,6 +137,8 @@ def build_anonymous_code_zip(pkg_dir: Path) -> Path:
         REPO_ROOT / "convert_asset" / "hose_softbody_v10",
     ]
     n_files = 0
+    banned_tokens = ["zhuzihou", "cpfs", "embodied-eval", "antigravity", "siga_phase", "siga2027", "C:\\Users", "2833f00c"]
+    leaks: list[str] = []
     with zipfile.ZipFile(zip_p, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
         zf.writestr("README_ANONYMOUS.md", ANONYMOUS_README)
         zf.writestr("convert_asset/__init__.py", '"""HermiteTwin-Uni Anonymous Verification Package."""\n')
@@ -118,19 +149,24 @@ def build_anonymous_code_zip(pkg_dir: Path) -> Path:
                 if "__pycache__" in fp.parts:
                     continue
                 rel = fp.relative_to(REPO_ROOT).as_posix()
-                txt = fp.read_text(encoding="utf-8", errors="replace")
-                # Scrub any local Windows personal path references cleanly for double-blind safety
-                txt = txt.replace("zhuzihou", "anonymous_user").replace("C:\\Users\\Administrator", "/path/to/workspace")
+                txt = _scrub_for_double_blind(fp.read_text(encoding="utf-8", errors="replace"))
+                for tok in banned_tokens:
+                    if tok.lower() in txt.lower():
+                        leaks.append(f"{rel}: {tok}")
                 zf.writestr(rel, txt)
                 n_files += 1
         for fp in sorted((REPO_ROOT / "tests").glob("test_hermitetwin*.py")):
             rel = fp.relative_to(REPO_ROOT).as_posix()
-            txt = fp.read_text(encoding="utf-8", errors="replace")
-            txt = txt.replace("zhuzihou", "anonymous_user").replace("C:\\Users\\Administrator", "/path/to/workspace")
+            txt = _scrub_for_double_blind(fp.read_text(encoding="utf-8", errors="replace"))
+            for tok in banned_tokens:
+                if tok.lower() in txt.lower():
+                    leaks.append(f"{rel}: {tok}")
             zf.writestr(rel, txt)
             n_files += 1
+    if leaks:
+        raise RuntimeError(f"Double-blind anonymity leak detected in ZIP: {leaks}")
     sz_kb = zip_p.stat().st_size / 1024.0
-    print(f"[Anonymous Code Zip] Packed {n_files} Python modules & tests -> {zip_p} ({sz_kb:.1f} KB)", flush=True)
+    print(f"[Anonymous Code Zip] Packed {n_files} Python modules & tests (0 anonymity leaks verified!) -> {zip_p} ({sz_kb:.1f} KB)", flush=True)
     return zip_p
 
 

@@ -185,7 +185,7 @@ class SparseUnifiedSceneSolver:
             V_start, _ = self.contact.eval_proxy_mesh_and_jacobian(qc, rigid_V_list=rigid_V_list, compute_jacobian=False)
             lagged_tc, V_prev = self.contact.build_lagged_friction(V_start)
 
-        # Initialize Newton iterate at qc with target Dirichlet boundary conditions applied via safe nonlinear CCD ramp
+        # Initialize Newton iterate at qc with target Dirichlet boundary conditions certified by Theorem 2 Curved CCD
         q = qc.copy()
         if len(d_idx) > 0:
             q_bc = q.copy()
@@ -197,10 +197,18 @@ class SparseUnifiedSceneSolver:
                 saved_frames_bc = list(self.contact._rod_frames)
                 eta_bc = toi_bc
                 q = qc.copy()
-                for _ in range(10):
+                for _ in range(12):
                     q_try = qc + eta_bc * (q_bc - qc)
+                    cert_bc = self.contact.certify_curved_trajectory_step(
+                        qc,
+                        q_try,
+                        rigid_V0=rigid_V_list,
+                        rigid_V1=rigid_V_list,
+                        max_bisect_depth=5,
+                        safety=0.80,
+                    )
                     self.contact.refresh_frames(q_try)
-                    if not self.contact.has_intersections(q_try, rigid_V_list=rigid_V_list):
+                    if cert_bc.certified and not self.contact.has_intersections(q_try, rigid_V_list=rigid_V_list):
                         q = q_try
                         break
                     self.contact._rod_frames = list(saved_frames_bc)
@@ -295,7 +303,7 @@ class SparseUnifiedSceneSolver:
             dq_full = np.zeros(self.n_total_dofs, dtype=np.float64)
             dq_full[free_idx] = dq_f
 
-            # Tight-Inclusion CCD upper bound ensuring strictly zero interpenetration!
+            # Tight-Inclusion + Curved-Trajectory Conservative CCD upper bound (Theorem 2)!
             eta = 1.0
             if self.contact is not None and V_now is not None:
                 q_full_step = q + dq_full
@@ -313,16 +321,18 @@ class SparseUnifiedSceneSolver:
                 if len(d_idx) > 0:
                     q_try[d_idx] = q[d_idx]
                 obj_t, _, _, _, _, V_t = _eval_scene(q_try, need_H=False, refresh=False)
-                # Double-check exact nonlinear step CCD + post-frame-refresh intersection audit + Armijo descent
+                # Theorem 2 Adaptive Dyadic Curved-Trajectory Conservative CCD (exact for both 2D linear & 1D rotating arcs!)
                 ccd_ok = True
                 if self.contact is not None and V_now is not None and V_t is not None:
-                    ccd_ok = bool(ipctk.is_step_collision_free(self.contact.collision_mesh, V_now, V_t))
-                    if ccd_ok:
-                        saved_frames = list(self.contact._rod_frames)
-                        self.contact.refresh_frames(q_try)
-                        if self.contact.has_intersections(q_try, rigid_V_list=rigid_V_list):
-                            ccd_ok = False
-                        self.contact._rod_frames = saved_frames
+                    cert = self.contact.certify_curved_trajectory_step(
+                        q,
+                        q_try,
+                        rigid_V0=rigid_V_list,
+                        rigid_V1=rigid_V_list,
+                        max_bisect_depth=5,
+                        safety=0.80,
+                    )
+                    ccd_ok = cert.certified
                 if ccd_ok and (obj_t <= obj + 1e-4 * eta * slope or abs(obj_t - obj) < 1e-14):
                     q = q_try
                     accepted = True

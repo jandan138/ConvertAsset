@@ -183,29 +183,29 @@ def build_figS1(sc: Path, out_dir: Path) -> None:
         (
             fig_dir / "fig2_1a_tube_modes_white.png",
             "(a) Hollow-Rod Brazier Modes",
-            r"$\Phi(\zeta_\parallel) = 1 - \frac{3}{2}\zeta_\parallel + \frac{5}{8}\zeta_\parallel^2$",
+            r"$\lambda_\parallel(\zeta) = 1 - \frac{3}{2}\zeta\;\;(\zeta \leq \frac{1}{2})$",
             "Eqs. (S1)–(S4)",
             C_OURS,
         ),
         (
             fig_dir / "fig2_1b_shell_patch_white.png",
             r"(b) $C^1$ Shell & Tension Field",
-            r"$\lambda_k^+ = \sigma_\epsilon(\lambda_k),\;\; \gamma_c \ll 1$",
-            "Eqs. (S5)–(S9)",
+            r"$\mathbf{S} = \gamma_c \mathbf{S}_{\mathrm{StVK}} + D_m(1-\gamma_c)\mathbf{P}_+(\mathbf{E})$",
+            "Eqs. (S5)–(S8)",
             C_STEEL,
         ),
         (
             fig_dir / "fig2_2_barb_cutaway_white.png",
-            "(c) 3-Olive Inner-Bore Barrier",
+            "(c) Proxy IPC & Curved CCD",
             r"$\mathbf{H}_{\mathrm{IPC}} = \mathbf{J}_W^\top \mathbf{H}_V^{\mathrm{PSD}} \mathbf{J}_W$",
-            "Eqs. (S10)–(S14)",
+            "Eqs. (S9)–(S17)",
             C_AMBER,
         ),
         (
             fig_dir / "fig2_3_aniso_3dgs_white.png",
             r"(d) Aniso. $C^1$-3DGS & Adjoint",
             r"$\nabla_{\boldsymbol{\theta}}\mathcal{L} = \boldsymbol{\lambda}^\top \partial_{\boldsymbol{\theta}}\mathbf{g}$",
-            "Eq. (S15) & Alg. 2",
+            "Eq. (S18) & Alg. 2",
             C_BRICK,
         ),
     ]
@@ -445,10 +445,10 @@ def build_figS4(sc: Path, ab_data: dict[str, Any], out_dir: Path) -> None:
     ax0.axhline(ab2["phystwin_official_test_chamfer_mm"], color=C_BRICK, ls="--", lw=1.25,
                 label=f"PhysTwin Official Chamfer ({ab2['phystwin_official_test_chamfer_mm']:.2f} mm)")
     ax0.invert_xaxis()
-    ax0.annotate("StVK Umbrella Lock\n" r"($\gamma_c = 1.0 \rightarrow 32.6\,$mm Ch)", xy=(1.0, chs[0]), xytext=(0.48, 43.5),
+    ax0.annotate("StVK Umbrella Lock\n" + rf"($\gamma_c = 1.0 \rightarrow {chs[0]:.1f}\,$mm Ch)", xy=(1.0, chs[0]), xytext=(0.48, 43.5),
                  arrowprops=dict(arrowstyle="->", color=C_BRICK, lw=1.0), fontsize=7.2, color=C_BRICK, fontweight="bold")
     best_ch = ab2["rows"][5]["test_chamfer_mm"]
-    ax0.annotate("Pipkin–Steigmann Optimum\n" + rf"($\gamma_c = 0.004 \rightarrow {best_ch:.2f}\,$mm)", xy=(0.004, best_ch), xytext=(0.085, 31.0),
+    ax0.annotate("Tension-Field Optimum\n" + rf"($\gamma_c = 0.004 \rightarrow {best_ch:.2f}\,$mm)", xy=(0.004, best_ch), xytext=(0.085, 31.0),
                  arrowprops=dict(arrowstyle="->", color=C_OURS, lw=1.0), fontsize=7.2, color=C_OURS, fontweight="bold")
     ax0.set_xlabel(r"Compressive Membrane Scale $\gamma_c$ (log scale, StVK $1.0 \rightarrow$ Tension-Field)")
     ax0.set_ylabel("Unseen-Future 3D Error (mm)")
@@ -480,11 +480,12 @@ def build_figS4(sc: Path, ab_data: dict[str, Any], out_dir: Path) -> None:
     ch_stvk = ab2["rows"][0]["test_chamfer_mm"]
     ch_mid = ab2["rows"][2]["test_chamfer_mm"]
     ch_ours = ab2["rows"][5]["test_chamfer_mm"]
+    pct_drop = (1.0 - ch_ours / ch_stvk) * 100.0
     cols = [
         (xL + 0.125 * wI, "Real 3-Cam RGB-D GT", f"Sensor Point Cloud · Spread {ab2['gt_final_spread_mm']:.1f} mm", C_STEEL),
         (xL + 0.375 * wI, r"StVK ($\gamma_c = 1.0$)", f"Rigid Umbrella Lock · Ch {ch_stvk:.2f} mm", C_BRICK),
         (xL + 0.625 * wI, r"Intermediate ($\gamma_c = 0.10$)", f"Partial Fold · Ch {ch_mid:.2f} mm", C_AMBER),
-        (xL + 0.875 * wI, r"Ours Pipkin–Steigmann ($\gamma_c = 0.004$)", f"Conical Collapse · Ch {ch_ours:.2f} mm (−44.4%)", C_OURS),
+        (xL + 0.875 * wI, r"Ours Tension-Field ($\gamma_c = 0.004$)", f"Conical Collapse · Ch {ch_ours:.2f} mm (−{pct_drop:.1f}%)", C_OURS),
     ]
     for cx, t1, t2, col in cols:
         ov.text(cx, 0.946, t1, ha="center", va="top", fontsize=8.4, fontweight="bold", color=col)
@@ -590,7 +591,7 @@ def build_figS6(sc: Path, out_dir: Path) -> None:
         ("single_lift_rope",    "130 vs 4,890 DOFs (37.6×) · Ch 7.97 vs 8.05 mm",   0,   50,  C_OURS),
         ("rope_double_hand",    "130 vs 3,744 DOFs (28.8×) · L2 15.0 vs 12.2 mm",   50,  116, C_STEEL),
         ("double_lift_cloth_1", "588 vs 14,226 DOFs (24.2×) · L2 22.1 vs 21.2 mm",  116, 174, C_AMBER),
-        ("single_lift_cloth_1", "588 vs 16,470 DOFs (28.0×) · Ch 19.07 vs 19.30 mm", 174, 229, C_BRICK),
+        ("single_lift_cloth_1", "588 vs 16,470 DOFs (28.0×) · Ch 18.72 vs 19.30 mm", 174, 229, C_BRICK),
     ]
 
     fig = plt.figure(figsize=(12.6, 8.20), facecolor="#ffffff")
@@ -713,7 +714,7 @@ def build_figS7(sc: Path, out_dir: Path) -> None:
     ov.plot([left_m, left_m], [0.946, 0.964], color=C_OURS, lw=3.2, solid_capstyle="butt")
     ov.text(left_m + 0.009, 0.955, r"(a) Coltraro (IJRR 2025) Zero-Shot $90^\circ$ Tabletop Fold — Real 120 Hz MoCap (Blue) vs. Grinspun $C^0$ (Red) vs. Ours $C^1$ (Green)",
             ha="left", va="center", fontsize=8.8, fontweight="bold", color=C_DARK)
-    ov.text(right_m, 0.955, r"Mean $-23.9\%$ RMSE vs. $C^0$", ha="right", va="center", fontsize=8.2, fontweight="bold", color=C_OURS)
+    ov.text(right_m, 0.955, r"Mean $-23.4\%$ RMSE vs. $1\times\,C^0$", ha="right", va="center", fontsize=8.2, fontweight="bold", color=C_OURS)
     for c_idx, tl in enumerate([r"$t=0.00$ (Approach)", r"$t=0.32$ (Contact)", r"$t=0.67$ (Crease Buckling)", r"$t=1.00$ ($90^\circ$ Fold)"]):
         ov.text(left_m + c_idx * (w4 + gap4) + 0.5 * w4, 0.930, tl, ha="center", va="top", fontsize=7.8, color=C_MUTED)
 
@@ -723,7 +724,7 @@ def build_figS7(sc: Path, out_dir: Path) -> None:
     ov.plot([left_m, left_m], [0.643, 0.661], color=C_STEEL, lw=3.2, solid_capstyle="butt")
     ov.text(left_m + 0.009, 0.652, r"(b) Coltraro (IJRR 2025) Zero-Shot $\pm 50^\circ$ Bilateral Twist — Smooth Helical Shear Without Triangular Hinge Lock",
             ha="left", va="center", fontsize=8.8, fontweight="bold", color=C_DARK)
-    ov.text(right_m, 0.652, r"Beats both $1\times$ & $2\times$ $C^0$", ha="right", va="center", fontsize=8.2, fontweight="bold", color=C_STEEL)
+    ov.text(right_m, 0.652, r"Dominates $C^0\;1\times\text{–}4\times$ ($11\text{–}35\times$ faster)", ha="right", va="center", fontsize=8.0, fontweight="bold", color=C_STEEL)
     for c_idx, tl in enumerate([r"$t=0.00$ (Flat)", r"$t=0.34$ ($\pm 17^\circ$)", r"$t=0.68$ ($\pm 34^\circ$)", r"$t=1.00$ ($\pm 50^\circ$ Peak)"]):
         ov.text(left_m + c_idx * (w4 + gap4) + 0.5 * w4, 0.628, tl, ha="center", va="top", fontsize=7.8, color=C_MUTED)
 

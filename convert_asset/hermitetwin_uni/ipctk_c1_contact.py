@@ -320,6 +320,139 @@ def build_shell_proxy_topology(mesh: HermiteShellMesh, *, sub_m: int = 2) -> She
     )
 
 
+@dataclass
+class CurvedCCDCertificate:
+    """Formal certificate produced by Adaptive Dyadic Curved-Trajectory Conservative CCD (Theorem 2)."""
+
+    certified: bool
+    max_safe_alpha: float
+    n_chords: int
+    max_depth: int
+    max_chord_delta_m: float
+    wall_time_ms: float
+
+
+def _rod_ring_frames_and_params(
+    spec: RodProxySpec,
+    q_rod: np.ndarray,
+    d1_rings: np.ndarray | None = None,
+    d2_rings: np.ndarray | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Compute per-ring centerline x (R, 3), material frame R_mat (R, 3, 3), and modes [a0, a2, b2] (R, 3)."""
+    mesh = spec.mesh
+    qa = np.asarray(q_rod, dtype=np.float64).reshape(mesh.n_nodes, DOFS_PER_ROD_NODE)
+    assert spec.xis_ring is not None
+    if d1_rings is None or d2_rings is None:
+        d1_rings, d2_rings = _compute_rod_ring_frames(mesh, qa, spec.xis_ring)
+
+    n_per = spec.samples_per_elem
+    n_rings = mesh.n_elems * n_per + 1
+    ds = mesh.ds
+    hv_ring, _, _ = hermite_1d_basis(spec.xis_ring)
+    hv_end, _, _ = hermite_1d_basis(np.array([1.0]))
+
+    x_out = np.zeros((n_rings, 3), dtype=np.float64)
+    R_out = np.zeros((n_rings, 3, 3), dtype=np.float64)
+    alpha_out = np.zeros((n_rings, 3), dtype=np.float64)
+
+    r_idx = 0
+    for e in range(mesh.n_elems):
+        q0, q1 = qa[e], qa[e + 1]
+        sub_count = n_per + (1 if e == mesh.n_elems - 1 else 0)
+        for k in range(sub_count):
+            if k < n_per:
+                xi = float(spec.xis_ring[k])
+                hv = hv_ring[k]
+            else:
+                xi = 1.0
+                hv = hv_end[0]
+            w0, w1 = 1.0 - xi, xi
+            x_out[r_idx] = hv[0] * q0[0:3] + (ds * hv[1]) * q0[3:6] + hv[2] * q1[0:3] + (ds * hv[3]) * q1[3:6]
+            th = w0 * q0[6] + w1 * q1[6]
+            alpha_out[r_idx, 0] = w0 * q0[7] + w1 * q1[7]
+            alpha_out[r_idx, 1] = w0 * q0[8] + w1 * q1[8]
+            alpha_out[r_idx, 2] = w0 * q0[9] + w1 * q1[9]
+
+            ct, st = math.cos(th), math.sin(th)
+            d1_m = ct * d1_rings[r_idx] + st * d2_rings[r_idx]
+            d2_m = -st * d1_rings[r_idx] + ct * d2_rings[r_idx]
+            t_m = np.cross(d1_m, d2_m)
+            t_n = float(np.linalg.norm(t_m))
+            if t_n > 1e-12:
+                t_m /= t_n
+            R_out[r_idx, :, 0] = d1_m
+            R_out[r_idx, :, 1] = d2_m
+            R_out[r_idx, :, 2] = t_m
+            r_idx += 1
+    return x_out, R_out, alpha_out, np.stack([d1_rings, d2_rings], axis=1)
+
+
+def _so3_log_batch(R0: np.ndarray, R1: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Compute exact SO(3) geodesic rotation angle psi (R,) in [0, pi] and unit axis k (R, 3) for R0^T R1."""
+    dR = np.einsum("nji,njk->nik", R0, R1)
+    tr = np.clip(0.5 * (dR[:, 0, 0] + dR[:, 1, 1] + dR[:, 2, 2] - 1.0), -1.0, 1.0)
+    psi = np.arccos(tr)
+    skew = np.stack([dR[:, 2, 1] - dR[:, 1, 2], dR[:, 0, 2] - dR[:, 2, 0], dR[:, 1, 0] - dR[:, 0, 1]], axis=-1)
+    nrm = np.linalg.norm(skew, axis=-1)
+    axis = np.zeros_like(skew)
+    big = nrm > 1e-10
+    axis[big] = skew[big] / nrm[big, None]
+    near_pi = (~big) & (psi > math.pi - 1e-3)
+    if np.any(near_pi):
+        for idx in np.nonzero(near_pi)[0]:
+            diag = np.maximum(0.5 * (np.diag(dR[idx]) + 1.0), 0.0)
+            a_v = np.sqrt(diag)
+            k_max = int(np.argmax(a_v))
+            for j in range(3):
+                if j != k_max and dR[idx, k_max, j] < 0.0:
+                    a_v[j] = -a_v[j]
+            axis[idx] = a_v / max(float(np.linalg.norm(a_v)), 1e-12)
+    return psi, axis
+
+
+def _so3_exp_apply(R0: np.ndarray, axis: np.ndarray, angle: np.ndarray) -> np.ndarray:
+    """Evaluate exact constant-rate SO(3) geodesic R(tau) = R0 @ exp(angle * [axis]_x) for batch (N, 3, 3)."""
+    N = len(angle)
+    ca = np.cos(angle)
+    sa = np.sin(angle)
+    omc = 1.0 - ca
+    kx, ky, kz = axis[:, 0], axis[:, 1], axis[:, 2]
+    E = np.zeros((N, 3, 3), dtype=np.float64)
+    E[:, 0, 0] = ca + kx * kx * omc
+    E[:, 0, 1] = kx * ky * omc - kz * sa
+    E[:, 0, 2] = kx * kz * omc + ky * sa
+    E[:, 1, 0] = ky * kx * omc + kz * sa
+    E[:, 1, 1] = ca + ky * ky * omc
+    E[:, 1, 2] = ky * kz * omc - kx * sa
+    E[:, 2, 0] = kz * kx * omc - ky * sa
+    E[:, 2, 1] = kz * ky * omc + kx * sa
+    E[:, 2, 2] = ca + kz * kz * omc
+    return np.einsum("nij,njk->nik", R0, E)
+
+
+def _eval_rod_vertices_from_ring_state(
+    spec: RodProxySpec,
+    x_rings: np.ndarray,
+    R_rings: np.ndarray,
+    alpha_rings: np.ndarray,
+) -> np.ndarray:
+    """Reconstruct exact (n_rings * n_phi, 3) proxy vertices from ring centers, material frames, and cross-section modes."""
+    assert spec.c_phi is not None and spec.s_phi is not None
+    assert spec.c2_phi is not None and spec.s2_phi is not None
+    r0 = float(spec.mesh.spec.r_out_m if spec.radius_mode == "outer" else spec.mesh.spec.r_in_m)
+    d1_m = R_rings[:, :, 0]
+    d2_m = R_rings[:, :, 1]
+    e_r = d1_m[:, None, :] * spec.c_phi[None, :, None] + d2_m[:, None, :] * spec.s_phi[None, :, None]
+    e_phi = -d1_m[:, None, :] * spec.s_phi[None, :, None] + d2_m[:, None, :] * spec.c_phi[None, :, None]
+    a0 = alpha_rings[:, 0:1]
+    a2 = alpha_rings[:, 1:2]
+    b2 = alpha_rings[:, 2:3]
+    rad_s = (1.0 + a0) + a2 * spec.c2_phi[None, :] + b2 * spec.s2_phi[None, :]
+    tan_s = -0.5 * a2 * spec.s2_phi[None, :] + 0.5 * b2 * spec.c2_phi[None, :]
+    V = x_rings[:, None, :] + r0 * (rad_s[:, :, None] * e_r + tan_s[:, :, None] * e_phi)
+    return V.reshape(-1, 3)
+
+
 class IPCTKC1ContactSystem:
     """Unified official ipctk 1.6.1 contact system for 1D Brazier rods + 2D C1 shells + rigid obstacles."""
 
@@ -528,12 +661,204 @@ class IPCTKC1ContactSystem:
         V1: np.ndarray,
         *,
         safety: float = 0.80,
+        min_distance: float = 0.0,
     ) -> float:
         """Exact Tight-Inclusion Continuous Collision Detection upper bound in (0, 1]."""
-        toi = float(ipctk.compute_collision_free_stepsize(self.collision_mesh, V0, V1))
+        toi = float(ipctk.compute_collision_free_stepsize(self.collision_mesh, V0, V1, min_distance=float(min_distance)))
         if toi >= 1.0 - 1e-12:
             return 1.0
         return max(0.0, safety * toi)
+
+    def _prepare_homotopy_data(
+        self,
+        q0: np.ndarray,
+        q1: np.ndarray,
+        *,
+        rigid_V0: Sequence[np.ndarray] | None = None,
+        rigid_V1: Sequence[np.ndarray] | None = None,
+    ) -> dict[str, Any]:
+        """Precompute exact endpoint frames & SO(3) geodesics for the continuous homotopy q0 -> q1."""
+        rods_data = []
+        for rs in self.rod_specs:
+            qr0 = q0[rs.dof_offset : rs.dof_offset + rs.mesh.n_dofs]
+            qr1 = q1[rs.dof_offset : rs.dof_offset + rs.mesh.n_dofs]
+            x0, R0, a0, _ = _rod_ring_frames_and_params(rs, qr0)
+            x1, R1, a1, _ = _rod_ring_frames_and_params(rs, qr1)
+            psi, axis = _so3_log_batch(R0, R1)
+            r0 = float(rs.mesh.spec.r_out_m if rs.radius_mode == "outer" else rs.mesh.spec.r_in_m)
+            rods_data.append((rs, x0, x1, R0, psi, axis, a0, a1, r0))
+
+        shells_data = []
+        for ss in self.shell_specs:
+            assert ss.W_scalar is not None
+            qs0 = q0[ss.dof_offset : ss.dof_offset + 3 * ss.mesh.n_vec_dofs].reshape(ss.mesh.n_vec_dofs, 3)
+            qs1 = q1[ss.dof_offset : ss.dof_offset + 3 * ss.mesh.n_vec_dofs].reshape(ss.mesh.n_vec_dofs, 3)
+            shells_data.append((ss.W_scalar @ qs0, ss.W_scalar @ qs1))
+
+        rigids_data = []
+        for idx, rg in enumerate(self.rigid_specs):
+            v0 = rg.rest_V if rigid_V0 is None else np.asarray(rigid_V0[idx], dtype=np.float64)
+            v1 = rg.rest_V if rigid_V1 is None else np.asarray(rigid_V1[idx], dtype=np.float64)
+            rigids_data.append((v0, v1))
+        return {"rods": rods_data, "shells": shells_data, "rigids": rigids_data}
+
+    def eval_homotopy_vertices(self, hdata: dict[str, Any], tau: float) -> np.ndarray:
+        """Evaluate exact nonlinear proxy mesh V(tau) along the constant-rate SO(3) geodesic homotopy."""
+        t = float(tau)
+        om = 1.0 - t
+        parts: list[np.ndarray] = []
+        for rs, x0, x1, R0, psi, axis, a0, a1, _ in hdata["rods"]:
+            xt = om * x0 + t * x1
+            at = om * a0 + t * a1
+            Rt = _so3_exp_apply(R0, axis, t * psi)
+            parts.append(_eval_rod_vertices_from_ring_state(rs, xt, Rt, at))
+        for vs0, vs1 in hdata["shells"]:
+            parts.append(om * vs0 + t * vs1)
+        for vr0, vr1 in hdata["rigids"]:
+            parts.append(om * vr0 + t * vr1)
+        return np.vstack(parts) if parts else np.zeros((0, 3), dtype=np.float64)
+
+    def curve_chord_deviation_bound(self, hdata: dict[str, Any], tau_a: float, tau_b: float) -> float:
+        """Exact closed-form Theorem 2 Peano bound: max_{tau in [a,b]} ||V(tau) - L_ab(tau)||_2 <= delta_ab.
+
+        Strictly zero for 2D shells (exact affine map V_2D = W_2D q) and rigid obstacles;
+        for 1D hollow rods, bounds exact SO(3) geodesic rotation + cross-section breathing curvature:
+            delta_ab = (1/8) * max_p r0 * ( (h*psi_p)^2 * U_max,p + 2 * (h*psi_p) * (h*dU_p) ).
+        """
+        h = abs(float(tau_b) - float(tau_a))
+        if h <= 0.0 or not hdata["rods"]:
+            return 0.0
+        delta_max = 0.0
+        for _, _, _, _, psi, _, a0, a1, r0 in hdata["rods"]:
+            aa = (1.0 - tau_a) * a0 + tau_a * a1
+            ab = (1.0 - tau_b) * a0 + tau_b * a1
+            u_a = 1.0 + np.abs(aa[:, 0]) + 1.5 * np.hypot(aa[:, 1], aa[:, 2])
+            u_b = 1.0 + np.abs(ab[:, 0]) + 1.5 * np.hypot(ab[:, 1], ab[:, 2])
+            u_max = np.maximum(u_a, u_b)
+            da = a1 - a0
+            du_ab = h * (np.abs(da[:, 0]) + 1.5 * np.hypot(da[:, 1], da[:, 2]))
+            psi_ab = h * psi
+            # Exact Peano bound: (h^2 / 8) * ||V''(tau)||_2 <= (1/8) * r0 * (psi_ab^2 * u_max + 2 * psi_ab * du_ab)
+            d_ring = 0.125 * r0 * (psi_ab * psi_ab * u_max + 2.0 * psi_ab * du_ab)
+            dm = float(np.max(d_ring))
+            if dm > delta_max:
+                delta_max = dm
+        return delta_max
+
+    def certify_curved_trajectory_step(
+        self,
+        q0: np.ndarray,
+        q1: np.ndarray,
+        *,
+        rigid_V0: Sequence[np.ndarray] | None = None,
+        rigid_V1: Sequence[np.ndarray] | None = None,
+        max_bisect_depth: int = 6,
+        safety: float = 0.80,
+    ) -> CurvedCCDCertificate:
+        """Adaptive Dyadic Curved-Trajectory Conservative CCD (Theorem 2).
+
+        Recursively partitions [0, 1] into chords [a, b] and certifies each chord via Tight-Inclusion CCD
+        with exact min_distance = 2 * delta_ab. Enforces the geodesic non-wrap precondition max_i |dtheta_i| < pi
+        before extracting SO(3) geodesics; when certified=False, max_safe_alpha is a conservative homotopy cap
+        and any partial nonlinear coordinate step q0 + alpha*(q1-q0) must be re-certified before acceptance.
+        """
+        import time as _time
+
+        t0 = _time.perf_counter()
+
+        # Precondition of Theorem 2: enforce per-step material twist |Delta theta| < pi to prevent SO(3) geodesic wrap!
+        max_dtheta = 0.0
+        for rs in self.rod_specs:
+            qr0 = np.asarray(q0[rs.dof_offset : rs.dof_offset + rs.mesh.n_dofs], dtype=np.float64).reshape(rs.mesh.n_nodes, DOFS_PER_ROD_NODE)
+            qr1 = np.asarray(q1[rs.dof_offset : rs.dof_offset + rs.mesh.n_dofs], dtype=np.float64).reshape(rs.mesh.n_nodes, DOFS_PER_ROD_NODE)
+            dth = float(np.max(np.abs(qr1[:, 6] - qr0[:, 6])))
+            if dth > max_dtheta:
+                max_dtheta = dth
+        if max_dtheta >= math.pi - 1.0e-3:
+            safe_cap = min(0.5, safety * (math.pi - 0.05) / max(max_dtheta, 1e-12))
+            return CurvedCCDCertificate(
+                certified=False,
+                max_safe_alpha=float(safe_cap),
+                n_chords=0,
+                max_depth=0,
+                max_chord_delta_m=float("inf"),
+                wall_time_ms=round((_time.perf_counter() - t0) * 1000.0, 3),
+            )
+
+        hdata = self._prepare_homotopy_data(q0, q1, rigid_V0=rigid_V0, rigid_V1=rigid_V1)
+        V_start = self.eval_homotopy_vertices(hdata, 0.0)
+        V_end = self.eval_homotopy_vertices(hdata, 1.0)
+
+        # Fast exact path for pure 2D shells (delta == 0 identically!)
+        if not hdata["rods"]:
+            toi = float(ipctk.compute_collision_free_stepsize(self.collision_mesh, V_start, V_end, min_distance=0.0))
+            ok = (toi >= 1.0 - 1e-12) and (not bool(ipctk.has_intersections(self.collision_mesh, V_end)))
+            return CurvedCCDCertificate(
+                certified=ok,
+                max_safe_alpha=1.0 if ok else max(0.0, safety * toi),
+                n_chords=1,
+                max_depth=0,
+                max_chord_delta_m=0.0,
+                wall_time_ms=round((_time.perf_counter() - t0) * 1000.0, 3),
+            )
+
+        n_chords = 0
+        max_d = 0
+        max_delta = 0.0
+        # Compute conservative mesh-scale threshold so coarse chords whose 2*delta exceeds local non-adjacent mesh spacing
+        # bisect immediately without wasted CCD queries (4x tighter delta per bisection level!).
+        if len(self.edges_all) > 0:
+            elen = np.linalg.norm(V_start[self.edges_all[:, 1]] - V_start[self.edges_all[:, 0]], axis=1)
+            min_edge = float(np.min(elen)) if len(elen) > 0 else 0.002
+        else:
+            min_edge = 0.002
+        d_skip_thresh = min(0.20 * min_edge, 0.0005)
+        try:
+            ipctk.set_logger_level(ipctk.LoggerLevel.error)
+        except Exception:
+            pass
+
+        def _certify_interval(ta: float, tb: float, Va: np.ndarray, Vb: np.ndarray, depth: int) -> tuple[bool, float]:
+            nonlocal n_chords, max_d, max_delta
+            max_d = max(max_d, depth)
+            delta = self.curve_chord_deviation_bound(hdata, ta, tb)
+            d_req = 2.0 * delta
+            # If curvature envelope exceeds local mesh clearance scale, bisect immediately (4x tighter delta per level!)
+            if d_req > d_skip_thresh and depth < max_bisect_depth:
+                tm = 0.5 * (ta + tb)
+                Vm = self.eval_homotopy_vertices(hdata, tm)
+                ok_l, safe_l = _certify_interval(ta, tm, Va, Vm, depth + 1)
+                if not ok_l:
+                    return False, safe_l
+                return _certify_interval(tm, tb, Vm, Vb, depth + 1)
+
+            n_chords += 1
+            # Exact conservative Tight-Inclusion CCD inflated by 2 * delta_ab!
+            toi = float(ipctk.compute_collision_free_stepsize(self.collision_mesh, Va, Vb, min_distance=d_req))
+            if toi >= 1.0 - 1e-12 and not bool(ipctk.has_intersections(self.collision_mesh, Vb)):
+                max_delta = max(max_delta, delta)
+                return True, tb
+            # Bisect interval to shrink delta quadratically (4x per level) until collision or certified!
+            if depth < max_bisect_depth and (d_req > 1e-7 or toi > 0.05):
+                tm = 0.5 * (ta + tb)
+                Vm = self.eval_homotopy_vertices(hdata, tm)
+                ok_l, safe_l = _certify_interval(ta, tm, Va, Vm, depth + 1)
+                if not ok_l:
+                    return False, safe_l
+                return _certify_interval(tm, tb, Vm, Vb, depth + 1)
+            # True physical collision encountered inside [ta, tb]: fall back safely to ta + safety * toi * (tb - ta)
+            safe_t = ta + max(0.0, safety * toi) * (tb - ta)
+            return False, safe_t
+
+        ok_all, alpha_safe = _certify_interval(0.0, 1.0, V_start, V_end, 0)
+        return CurvedCCDCertificate(
+            certified=ok_all,
+            max_safe_alpha=1.0 if ok_all else float(alpha_safe),
+            n_chords=n_chords,
+            max_depth=max_d,
+            max_chord_delta_m=max_delta,
+            wall_time_ms=round((_time.perf_counter() - t0) * 1000.0, 3),
+        )
 
     def has_intersections(self, q_all: np.ndarray, *, rigid_V_list: Sequence[np.ndarray] | None = None) -> bool:
         """Exact C++17 triangle-edge intersection audit on the unified proxy mesh (must be False!)."""
