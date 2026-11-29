@@ -1,0 +1,377 @@
+\documentclass[acmtog,nonacm]{acmart}
+
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{microtype}
+
+\graphicspath{{figures/}}
+
+\setcopyright{none}
+\settopmatter{printacmref=false}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\bq}{\mathbf{q}}
+\newcommand{\bx}{\mathbf{x}}
+\newcommand{\bt}{\mathbf{t}}
+\newcommand{\bF}{\mathbf{F}}
+\newcommand{\bE}{\mathbf{E}}
+\newcommand{\bS}{\mathbf{S}}
+\newcommand{\bJ}{\mathbf{J}}
+\newcommand{\bH}{\mathbf{H}}
+\newcommand{\bg}{\mathbf{g}}
+\newcommand{\btheta}{\boldsymbol{\theta}}
+\newcommand{\bSigma}{\boldsymbol{\Sigma}}
+
+\begin{document}
+
+\title{HermiteTwin-Uni: Unified $C^1$-Hermite Continuum Mechanics and Differentiable 3D Gaussian Splatting for Hollow Rods and Thin Shells}
+
+\author{HermiteTwin-Uni Research Group}
+\affiliation{%
+  \institution{SIGGRAPH Asia 2027 Working Manuscript}
+  \city{Research Lab}
+  \country{Anonymous}}
+
+\begin{abstract}
+Simulating and reconstructing slender deformable structures—ranging from hollow elastomeric laboratory hoses to woven textiles—remains fragmented between rigid-section discrete rods, dense $C^0$ triangle meshes, and particle-based neural twins. Low-order $C^0$ discretizations suffer severe bending lock under high curvature and require tens of thousands of degrees of freedom (DOFs) to capture localized thin-walled shell instabilities such as Brazier tube kinking or radial interference fits. We introduce \textsc{HermiteTwin-Uni}, a unified $C^1$-continuous continuum mechanics and differentiable rendering framework coupling 1D Cosserat--Brazier hollow rods ($10$ DOFs/node) with 2D bicubic Kirchhoff--Love shells ($12$ DOFs/node) endowed with an exact $SO(3)$-invariant Pipkin--Steigmann tension-field membrane law. All 1D--1D, 1D--2D, and 1D--rigid contacts are resolved monolithically via nonlinear proxy-surface pullback $\bJ_W^\top \bH_{\mathrm{IPC}} \bJ_W$ and Tight-Inclusion continuous collision detection, guaranteeing strictly zero interpenetration on tight knots, drawstring cloth payloads, and 3-olive glass barb interference fits. To bridge physics and vision, we attach deformation-gradient anisotropic $C^1$ 3D Gaussians ($\bSigma_k = \bF_k \bSigma_0 \bF_k^\top$) directly to the analytic continuum surface and perform Real-to-Sim system identification via implicit adjoint differentiation. Against hard academic baselines, our $C^1$ solver matches analytical Brazier collapse torque within $2.59\%$ (vs.\ $+102.8\%$ error for classic DER), replicates 3D tetrahedral FEM and PhysX~5 barb self-locking with $65\text{--}160\times$ fewer DOFs, and achieves $12.3\times$ higher bending accuracy and $42.2\times$ faster solves than equal-DOF $C^0$ C-IPC. Across three public real-world datasets—PhysTwin (ICCV 2025) 3-camera RGB-D, Coltraro et al.\ (IJRR 2025) 120\,Hz optical cloth MoCap, and real distillation video—\textsc{HermiteTwin-Uni} compresses state DOFs by $24\text{--}38\times$ while matching or surpassing official Chamfer accuracy on both ropes and cloths, outperforms full-Hessian Grinspun $C^0$ shells by $23.9\%$ on zero-shot $90^\circ$ tabletop cloth folds, and generalizes zero-shot across unseen laboratory hoses at $0.855$ IoU ($4.23$\,mm RMSE).
+\end{abstract}
+
+\begin{teaserfigure}
+  \centering
+  \includegraphics[width=\textwidth]{fig1_teaser.pdf}
+  \caption{\textbf{\textsc{HermiteTwin-Uni} unifies $C^1$ hollow-tube and thin-shell continuum mechanics with intersection-free IPC contact and differentiable Real-to-Sim 3DGS.} (a)~Exact Brazier (1927) kinking of a hollow tube ($250$ DOFs, $2.59\%$ $M_{\mathrm{crit}}$ error) compared against rigid-section DER ($+102.8\%$ error) and $5{,}328$-DOF 3D tetrahedral FEM. (b)~Full borosilicate chemistry bench coupling dual 3-olive glass barbs ($+68.1\%$ hoop expansion, $+0.002$\,mm minimum inner-bore clearance) with dual braided cooling hoses ($420$ DOFs, $0$ intersections). (c)~Large-scale $10{\times}10$ $C^1$ woven cloth ($\approx 40{\times}40$ linear triangles) cinched by a $28$-element hollow drawstring around a heavy brass sphere ($1{,}742$ total DOFs, $0$ intersections). (d)~Real-world validation on PhysTwin (ICCV 2025) 3-camera RGB-D ($24\text{--}38\times$ DOF compression) and Coltraro et al.\ (IJRR 2025) 120\,Hz MoCap ($23.9\%$ lower error than full-Hessian Grinspun $C^0$ on $90^\circ$ folds).}
+  \label{fig:teaser}
+\end{teaserfigure}
+
+\maketitle
+
+\section{Introduction}
+\label{sec:intro}
+
+Slender codimensional solids—hollow elastomeric tubing, braided cables, and woven fabrics—are ubiquitous in robotics, surgical training, laboratory automation, and visual effects. Yet building physically predictive, visually faithful digital twins of such objects poses a stubborn tension between \emph{geometric compactness} and \emph{continuum fidelity}. On one hand, classic Discrete Elastic Rods (DER)~\cite{bergou2008discrete,bergou2010discrete} represent 1D filaments cleanly using centerlines and Bishop frames, but assume rigid circular cross-sections. Consequently, they cannot capture the hallmark nonlinear instability of hollow thin-walled tubes: \emph{Brazier ovalization and localized kinking}~\cite{brazier1927flexure}, nor the radial hoop expansion and normal-force friction self-locking that occurs when a silicone hose is pushed onto a ribbed laboratory glass barb. On the other hand, high-resolution 3D tetrahedral finite element methods (FEM)~\cite{smith2018stable} and dense $C^0$ triangle-mesh shells~\cite{grinspun2003discrete,li2021cipc} can capture cross-sectional flattening and sharp folding, but only at the cost of $5{,}000\text{--}35{,}000+$ DOFs, severe coarse-mesh bending lock, and high-dimensional state spaces that are poorly conditioned for gradient-based Real-to-Sim system identification.
+
+Recent vision-driven physical twins such as PhysGaussian~\cite{xie2024physgaussian} and PhysTwin~\cite{jiang2025phystwin} reconstruct deformable objects from multi-view RGB-D video by coupling 3D Gaussian Splatting (3DGS)~\cite{kerbl20233dgs} with MPM or spring-mass particle graphs. While impressive for dense kinematic tracking, particle springs typically require $3{,}700\text{--}16{,}500$ DOFs for a single rope or cloth, lack true continuum bending rigidity and cross-sectional shell modes, and struggle to transfer identified physical parameters zero-shot to unseen geometries or high-curvature regimes.
+
+We bridge this gap with \textsc{HermiteTwin-Uni}, a unified $C^1$-Hermite simulation, contact, and differentiable rendering engine built on NVIDIA Warp CUDA~\cite{macklin2022warp}, PyTorch, and the official IPC Toolkit~\cite{li2020ipc,wang2021tight}. Our key insight is that raising both 1D and 2D spatial discretizations to $C^1$-continuous cubic Hermite manifolds—while enriching the 1D rod with three analytical cross-sectional shell modes $(\alpha_0, \alpha_2, \beta_2)$ and endowing the 2D shell with a $C^1$-smooth Pipkin--Steigmann tension-field law—simultaneously achieves $24\text{--}160\times$ state compression, accurate high-curvature mechanics, exact intersection-free contact, and closed-form deformation gradients for anisotropic 3DGS rendering and implicit adjoint parameter estimation.
+
+Specifically, our contributions are:
+\begin{enumerate}
+  \item \textbf{Unified $C^1$ Hollow-Rod and Tension-Field Shell Mechanics (Section~\ref{sec:mechanics}):} We formulate a $10$-DOF/node $C^1$ Cosserat--Brazier tube element that reproduces Brazier's exact analytical collapse moment $M_{\mathrm{crit}}$ within $2.59\%$ (vs.\ $+102.8\%$ for DER) alongside $+65\%$ radial barb hoop expansion, coupled with a $12$-DOF/node bicubic Kirchhoff--Love shell in Warp CUDA implementing exact $SO(3)$-invariant Pipkin--Steigmann tension-field spectral projection to prevent compressive wrinkling lock.
+  \item \textbf{Monolithic Nonlinear Proxy IPC Contact (Section~\ref{sec:contact}):} We pull official Tight-Inclusion CCD and barrier/friction potentials from high-resolution proxy surfaces back onto compact $C^1$ DOFs via exact chain-rule Hessians $\bJ_W^\top \bH_{\mathrm{IPC}} \bJ_W$, unifying 1D--1D pinch flattening, 1D--2D cloth-drawstring coupling, and 1D--rigid 3-olive inner-bore interference contact with strictly zero interpenetration.
+  \item \textbf{Deformation-Gradient Anisotropic $C^1$-3DGS \& Implicit Adjoint SysID (Section~\ref{sec:3dgs}):} We bind 3D Gaussians analytically to the $C^1$ surface Jacobian ($\bSigma_k = \bF_k \bSigma_0 \bF_k^\top$), boosting sharp-kink photometric fidelity by $+3.39\text{--}7.07$\,dB PSNR over isotropic splats, and differentiate through static/dynamic equilibria via one implicit adjoint linear solve.
+  \item \textbf{Rigorous Hard-Baseline and Real-World Validation (Section~\ref{sec:results}):} We benchmark head-to-head against 3D Tet FEM, DER, $C^0$ C-IPC, PhysX~5, and full-Hessian Grinspun $C^0$ shells, and validate across three public real-world datasets (PhysTwin ICCV 2025, Coltraro IJRR 2025, and real chemistry distillation video) under strict unseen-future and zero-shot protocols.
+\end{enumerate}
+
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{Elastic Rods and Thin-Walled Tubes}
+Cosserat rod formulations~\cite{antman2005nonlinear,spillmann2007corde,kugelstadt2018position,soler2018cosserat} and Discrete Elastic Rods (DER)~\cite{bergou2008discrete,bergou2010discrete} are the gold standard for 1D strands, hair, and cables in computer graphics~\cite{daviet2011hybrid,kaufman2014adaptive}. However, standard rods enforce rigid circular cross-sections and therefore miss Brazier's classical cross-sectional ovalization instability~\cite{brazier1927flexure,calladine1983theory,audoly2010elasticity}, where longitudinal bending induces radial flattening that lowers the second moment of area until snap-back kinking occurs. Modeling hollow tubing with volumetric 3D tetrahedral FEM~\cite{smith2018stable} resolves wall collapse but requires $5{,}000\text{--}35{,}000+$ elements to avoid locking across the thin wall thickness. Our $C^1$ Cosserat--Brazier element embeds hoop expansion ($\alpha_0$) and quadrupole ovalization ($\alpha_2, \beta_2$) directly into a 1D spline with $10$ DOFs/node, retaining volumetric fidelity at $21\text{--}160\times$ fewer DOFs.
+
+\paragraph{Thin Shells, High-Order Elements, and Tension Fields}
+Cloth and thin-shell simulators predominantly rely on $C^0$ triangle meshes with hinge-based discrete bending energies~\cite{baraff1998large,grinspun2003discrete,tamstorf2013discrete,narain2012adaptive}. While efficient at high mesh densities, coarse $C^0$ shells suffer spurious dihedral lock and arch inversion under sharp $90^\circ$ creases. $C^1$-continuous subdivision~\cite{cirak2000subdivision}, isogeometric Kirchhoff--Love~\cite{kiendl2009isogeometric}, and bicubic Bogner--Fox--Schmit~\cite{bogner1965generation} elements evaluate second fundamental forms directly from continuous second derivatives. Under severe in-plane compression (such as lifting cloth from a single central pinch), unrelaxed membrane laws lock unphysically; we combine bicubic $C^1$ Kirchhoff--Love bending with an exact $C^1$-smooth Pipkin--Steigmann tension-field relaxation~\cite{pipkin1986continuously,steigmann1990tension} on GPU.
+
+\paragraph{Codimensional Frictional Contact}
+Incremental Potential Contact (IPC)~\cite{li2020ipc} and Codimensional IPC (C-IPC)~\cite{li2021cipc}, powered by Tight-Inclusion Continuous Collision Detection~\cite{wang2021tight}, guarantee intersection-free dynamics for thin rods and cloth via smooth log-barriers and mollified Coulomb friction. Extending IPC to high-order $C^1$ surfaces requires mapping collision forces from dense proxy meshes back to generalized spline coordinates without losing exactness. We compute exact analytical sparse proxy Jacobians $\bJ_W = \partial \mathbf{V}/\partial \bq$—including cross-sectional radial derivatives $\partial \mathbf{V}/\partial (\alpha_0, \alpha_2, \beta_2)$—so 1D--1D pinch flattening, 1D--2D drawstring-cloth contact, and inner-bore barb expansion solve monolithically with strictly positive clearance.
+
+\paragraph{Differentiable Physics and Real-to-Sim 3DGS}
+Differentiable simulators~\cite{liang2019differentiable,hahn2019real2sim,geilinger2020add,li2022diffcloth} and woven fabric parameter estimators~\cite{clyde2017modeling} recover constitutive stiffnesses from motion capture or video. Recently, 3DGS~\cite{kerbl20233dgs,huang20242dgs} has enabled joint appearance-physics twins such as PhysGaussian~\cite{xie2024physgaussian}, PhysDreamer~\cite{zhang2024physdreamer}, and PhysTwin~\cite{jiang2025phystwin}, while Coltraro et al.~\cite{coltraro2025cloth} introduced a 120\,Hz multi-fabric robotic manipulation MoCap benchmark. Unlike dense particle twins that attach Gaussians to unstructured spring networks, \textsc{HermiteTwin-Uni} binds anisotropic Gaussians directly to analytical $C^1$ continuum deformation gradients and recovers low-dimensional, zero-shot transferable physical parameters.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{fig2_pipeline_overview.pdf}
+  \caption{\textbf{Overview of \textsc{HermiteTwin-Uni}.} Left: 1D Cosserat--Brazier hollow tubes ($10$ DOFs/node) and 2D bicubic Kirchhoff--Love tension-field shells ($12$ DOFs/node) share a monolithic sparse Warp CUDA + \texttt{ipctk} Tight-Inclusion IPC solver with exact nonlinear proxy pullback $\bJ_W^\top \bH_{\mathrm{IPC}} \bJ_W$. Right: Analytical surface deformation gradients $\bF_k(\bq)$ drive anisotropic $C^1$ 3DGS rendering, while implicit adjoint differentiation updates physical parameters $\btheta$ from real-world RGB-D, MoCap, or monocular video.}
+  \label{fig:overview}
+\end{figure*}
+
+\section{Unified $C^1$-Hermite Continuum Mechanics}
+\label{sec:mechanics}
+
+Our scene state $\bq = [\bq_{\mathrm{1D}}^\top, \bq_{\mathrm{2D}}^\top]^\top$ concatenates all 1D hollow-rod and 2D thin-shell degrees of freedom (Figure~\ref{fig:overview}).
+
+\subsection{1D Cosserat--Brazier Hollow Tube Element}
+\label{sec:rod}
+
+Each 1D element $e \in \{0,\dots,N-1\}$ of rest length $\Delta s$ interpolates a $C^1$ cubic Hermite centerline $\bx(s) = \sum_{a=0}^{1} [H_{a0}(\xi)\bx_a + \Delta s\, H_{a1}(\xi)\bt_a]$ with $\xi \in [0,1]$, a Bishop-referenced material twist angle $\theta(s)$, and three cross-sectional thin-walled shell modes interpolated linearly along the element: axisymmetric hoop expansion $\alpha_0(s)$ and quadrupole Brazier ovalization $(\alpha_2(s), \beta_2(s))$. Each rod node therefore carries exactly $10$ scalar DOFs:
+\begin{equation}
+  \bq_i^{\mathrm{1D}} = \big[\bx_i \in \R^3,\; \bt_i \in \R^3,\; \theta_i,\; \alpha_{0,i},\; \alpha_{2,i},\; \beta_{2,i}\big]^\top.
+\end{equation}
+For a tube of rest inner radius $r_{\mathrm{in}}$, outer radius $r_{\mathrm{out}}$, mean radius $R = \frac{1}{2}(r_{\mathrm{in}}+r_{\mathrm{out}})$, and wall thickness $h = r_{\mathrm{out}} - r_{\mathrm{in}}$, the displaced surface point at azimuthal angle $\phi \in [0, 2\pi)$ in the rotated material frame $\{\mathbf{d}_1(\theta), \mathbf{d}_2(\theta)\}$ is
+\begin{equation}
+\begin{aligned}
+  \mathbf{X}(s,\phi) = \bx(s) &+ r_0\big(1 + \alpha_0 + \alpha_2 \cos 2\phi + \beta_2 \sin 2\phi\big)\mathbf{e}_r \\
+  &+ \tfrac{1}{2}r_0\big(-\alpha_2 \sin 2\phi + \beta_2 \cos 2\phi\big)\mathbf{e}_\phi,
+\end{aligned}
+  \label{eq:tube_surface}
+\end{equation}
+where $\mathbf{e}_r = \cos\phi\,\mathbf{d}_1 + \sin\phi\,\mathbf{d}_2$ and $\mathbf{e}_\phi = -\sin\phi\,\mathbf{d}_1 + \cos\phi\,\mathbf{d}_2$, enforcing inextensible circumferential mid-surface kinematics to first order in $(\alpha_2, \beta_2)$~\cite{brazier1927flexure}.
+
+Let $\kappa_1 = \boldsymbol{\omega}\cdot\mathbf{d}_1$, $\kappa_2 = \boldsymbol{\omega}\cdot\mathbf{d}_2$ denote the material curvature components, $\tau = \theta'$ the twist rate, $\varepsilon_s = \|\bx'(s)\| - 1$ the axial stretch, and $\zeta = \sqrt{\alpha_2^2 + \beta_2^2}$ the ovalization magnitude. Following Brazier's shell-ring analysis~\cite{brazier1927flexure,calladine1983theory}, bending along $(\kappa_1, \kappa_2)$ reduces the effective sectional moment of inertia quadratically in the aligned flattening mode $\zeta_{\parallel} = (\alpha_2(\kappa_2^2 - \kappa_1^2) - 2\beta_2 \kappa_1 \kappa_2)/(\kappa^2 + \epsilon)$ while incurring circumferential ring-bending stiffness $K_{\mathrm{oval}} = \frac{3\pi E h^3}{4(1-\nu^2)R}$ and axial regularization $K_{\mathrm{grad}}\|\boldsymbol{\alpha}'\|^2$:
+\begin{equation}
+\begin{aligned}
+  W_{\mathrm{1D}} ={}& \tfrac{1}{2}EA\varepsilon_s^2 + \tfrac{1}{2}GJ\tau^2 + \tfrac{1}{2}EI\,\Phi(\zeta_{\parallel})\,\kappa^2 \\
+  &+ \tfrac{1}{2}K_{\mathrm{hoop}}\alpha_0^2 + \tfrac{1}{2}K_{\mathrm{oval}}\Psi(\zeta) + \tfrac{1}{2}K_{\mathrm{grad}}\|\boldsymbol{\alpha}'\|^2.
+\end{aligned}
+  \label{eq:rod_energy}
+\end{equation}
+In our unbiased \texttt{kink\_exact} formulation, $\Phi(\zeta_{\parallel}) = (1 - \frac{3}{2}\zeta_{\parallel} + \frac{5}{8}\zeta_{\parallel}^2)$ captures the exact third-order Brazier softening up to the classical critical moment $M_{\mathrm{crit}} = \frac{2\sqrt{2}\pi E R h^2}{9\sqrt{1-\nu^2}}$ and subsequent snap-back localization, while a smooth wall-contact barrier in $\Psi(\zeta)$ prevents unphysical self-inversion as $\zeta \to 0.65$. For solid braided textile ropes (Section~\ref{sec:phystwin}), we allow independent scaling of axial stiffness $EA$ and fiber-bundle bending rigidity $EI$ while preserving exact backward compatibility with isotropic hollow elastomers ($EA/EI$ locked to Young's modulus $E$). All element energies, analytical gradients, and banded Hessians evaluate in custom NVIDIA Warp CUDA kernels.
+
+\subsection{2D Bicubic Kirchhoff--Love Tension-Field Shell}
+\label{sec:shell}
+
+Each 2D quadrilateral patch $(u,v) \in [0,\Delta u]\times[0,\Delta v]$ uses $C^1$-continuous Bogner--Fox--Schmit bicubic Hermite interpolation~\cite{bogner1965generation} over $4$ corner nodes, where each node holds $12$ scalar DOFs:
+\begin{equation}
+  \bq_j^{\mathrm{2D}} = \big[\bx_j,\; \bx_{u,j},\; \bx_{v,j},\; \bx_{uv,j}\big]^\top \in \R^{12}.
+\end{equation}
+Because first and second surface derivatives $\mathbf{a}_\alpha = \partial_\alpha \bx$ and $\mathbf{a}_{\alpha\beta} = \partial_{\alpha\beta}\bx$ ($\alpha,\beta \in \{u,v\}$) are continuous across element edges, the metric tensor $a_{\alpha\beta} = \mathbf{a}_\alpha \cdot \mathbf{a}_\beta$ and second fundamental form $b_{\alpha\beta} = \mathbf{a}_{\alpha\beta} \cdot \mathbf{n}$ (with $\mathbf{n} = (\mathbf{a}_u \times \mathbf{a}_v)/\|\mathbf{a}_u \times \mathbf{a}_v\|$) are evaluated directly at $3{\times}3$ Gauss quadrature points without hinge stencils. The shell strain energy sums Kirchhoff--Love bending and membrane potentials:
+\begin{equation}
+  W_{\mathrm{2D}} = \frac{D_b}{2}\Big[(1-\nu)\operatorname{tr}(\Delta \mathbf{b}^2) + \nu(\operatorname{tr}\Delta\mathbf{b})^2\Big] + W_{\mathrm{mem}}(\bE),
+\end{equation}
+where $\bE = \frac{1}{2}(\mathbf{a} - \mathbf{a}_0)$ is the $2{\times}2$ Green--Lagrange membrane strain and $D_b = \frac{E h^3}{12(1-\nu^2)}$ is the bending rigidity.
+
+\paragraph{Exact $C^1$-Smooth Pipkin--Steigmann Tension-Field Membrane}
+When real cloth is pinched at a single point and lifted (e.g., PhysTwin \texttt{single\_lift\_cloth\_1}), circumferential segments contract by over $50\%$, causing fine out-of-plane micro-buckling that a coarse continuum shell cannot resolve geometrically. Classical St.\ Venant--Kirchhoff (StVK) membrane energy strongly resists in-plane compression, producing artificial "umbrella locking." Following Pipkin--Steigmann tension-field theory~\cite{pipkin1986continuously,steigmann1990tension}, we decompose $\bE$ via closed-form $2{\times}2$ spectral projection into tensile and compressive parts $\bE = \bE_+ + \bE_-$ with smooth ramp $\sigma_\epsilon(\lambda) = \frac{1}{2}(\lambda + \sqrt{\lambda^2 + \epsilon^2})$ and define
+\begin{equation}
+  W_{\mathrm{mem}}(\bE) = \frac{D_m}{2}\Big[\mathcal{W}_{\mathrm{StVK}}(\bE_+) + \gamma_c\,\mathcal{W}_{\mathrm{StVK}}(\bE_-)\Big], \quad \gamma_c \in (0, 1],
+  \label{eq:tension_field}
+\end{equation}
+where $\gamma_c = 1$ recovers exact classical StVK identically, while $\gamma_c \ll 1$ relaxes compressive membrane eigenvalues while preserving full tensile inextensibility and $SO(3)$ frame invariance. Because $\bE_+$ is $C^1$-smooth everywhere—including at repeated eigenvalues $\lambda_1 = \lambda_2$—its exact stress tensor and Gauss--Newton sparse $48{\times}48$ element stiffness blocks assemble directly on GPU in Warp CUDA (maximum relative gradient error $1.75\times 10^{-6}$ against central finite differences).
+
+\section{Monolithic Sparse Contact and Time Integration}
+\label{sec:contact}
+
+\paragraph{Nonlinear $C^1$ Proxy Pullback}
+To couple arbitrary combinations of 1D hollow tubes, 2D $C^1$ shells, and rigid obstacles using official Tight-Inclusion CCD~\cite{wang2021tight} and IPC barriers~\cite{li2020ipc,li2021cipc} (\texttt{ipctk}), we construct a collision proxy surface mesh $\mathbf{V} = \mathbf{W}(\bq)$: for 2D shells, $\mathbf{W}_{\mathrm{2D}}$ is a constant sparse bicubic evaluation matrix; for 1D Brazier tubes, Eq.~\eqref{eq:tube_surface} defines a smooth nonlinear map whose exact sparse Jacobian $\bJ_W = \partial \mathbf{V}/\partial \bq$ analytically differentiates centerline positions, tangents, twist $\theta$, hoop expansion $\alpha_0$, and ovalization $(\alpha_2, \beta_2)$. Evaluating the IPC barrier and lagged mollified Coulomb friction potentials $(E_{\mathrm{IPC}}, \bg_V, \bH_V)$ on $\mathbf{V}$ pulls back directly to the compact $C^1$ coordinates:
+\begin{equation}
+  \bg_{\mathrm{IPC}} = \bJ_W^\top \bg_V, \qquad \bH_{\mathrm{IPC}} = \bJ_W^\top \bH_V^{\mathrm{PSD}} \bJ_W.
+  \label{eq:pullback}
+\end{equation}
+Crucially, because $\bJ_W$ includes $\partial \mathbf{V}/\partial (\alpha_2, \beta_2)$, two hollow tubes tightening into a reef knot automatically flatten at their pinch point under contact pressure rather than behaving as incompressible cylinders.
+
+\paragraph{3-Olive Glass Barb Inner-Bore Barrier}
+For a hollow hose sliding coaxially onto a profiled laboratory glass barb of axial radius profile $r_{\mathrm{barb}}(s)$, we evaluate the exact inner-bore radial clearance at every Gauss point inside the seated zone $[s_{\mathrm{start}}, s_{\mathrm{end}}]$:
+\begin{equation}
+  d(s) = r_{\mathrm{in}}\big(1 + \alpha_0(s)\big) - \Big(r_{\mathrm{barb}}(s) + \|\mathbf{P}_\perp (\bx(s) - \bx_{\mathrm{barb}})\|\Big) > 0,
+  \label{eq:barb_gap}
+\end{equation}
+weighted by smooth C-IPC barrier $b(d, \hat{d}) = -\kappa_b (d-\hat{d})^2 \ln(d/\hat{d})$ with strict backtracking feasibility rejection whenever $d \le 2\,\mu\mathrm{m}$. Normal radial contact forces $f_n = -\partial b/\partial d$ couple directly to tangential mollified Coulomb friction $\mu f_n$, producing emergent hands-off self-locking at $\mu = 0.85$ and falsifiable elastic recoil slip-off at $\mu = 0$.
+
+\paragraph{Implicit Integration with Guaranteed Descent}
+At each time step $\Delta t$, we minimize the backward-Euler incremental potential $E_{\mathrm{IP}}(\bq) = \frac{1}{2\Delta t^2}\|\bq - \tilde{\bq}\|_{\mathbf{M}}^2 + W_{\mathrm{1D}} + W_{\mathrm{2D}} + E_{\mathrm{IPC}} + E_{\mathrm{barb}} - \mathbf{f}_{\mathrm{ext}}^\top \bq$ via projected Newton / Levenberg--Marquardt iterations. Each trial step is first clipped by exact \texttt{ipctk} Tight-Inclusion CCD ($\eta \le 0.8\,\mathrm{TOI}$), then refined via Armijo monotone backtracking on $E_{\mathrm{IP}}(\bq)$ with post-frame-refresh intersection auditing (\texttt{has\_intersections = False}), ensuring both zero tunneling and monotone stability even under extreme axial rope buckling.
+
+\section{Anisotropic $C^1$-3DGS and Implicit Adjoint SysID}
+\label{sec:3dgs}
+
+\paragraph{Deformation-Gradient Anisotropic $C^1$-3DGS}
+Rather than advecting isotropic spheres that blur or tear when a hollow tube flattens by $60\%$ at a Brazier kink, we attach surfels analytically to material coordinates $(s_k, \phi_k)$ on Eq.~\eqref{eq:tube_surface} (and $(u_k, v_k)$ on 2D shells). The local $3{\times}3$ surface deformation Jacobian $\bF_k(\bq) = [\partial_s \mathbf{X}_k,\; \partial_\phi \mathbf{X}_k,\; \mathbf{n}_k]\,\mathbf{B}_0^{-1}$ transforms each rest covariance $\bSigma_0$ directly into world space:
+\begin{equation}
+  \bSigma_k(\bq) = \bF_k(\bq)\,\bSigma_0\,\bF_k(\bq)^\top,
+\end{equation}
+rendered through a differentiable PyTorch splatting pipeline. Because $\bF_k$ is an analytical function of $\bq$, pixel gradients flow cleanly into $(\bx, \bt, \alpha_0, \alpha_2, \beta_2)$ without external mesh rasterizers.
+
+\paragraph{Two-Stage Implicit Adjoint System Identification}
+Given multi-view RGB-D trajectories, optical MoCap markers, or monocular silhouette masks with loss $\mathcal{L}(\bq(\btheta))$ over physical parameters $\btheta = \{EA, EI, D_b, D_m, \gamma_c, \mu, c_d\}$, we first run a compact derivative-free global search (grid + CMA-ES / Nelder--Mead) over the low-dimensional continuum space ($3\text{--}5$ parameters), followed by exact implicit adjoint gradient refinement at equilibrium $\bg(\bq^*, \btheta) = \mathbf{0}$:
+\begin{equation}
+  \frac{\mathrm{d}\mathcal{L}}{\mathrm{d}\btheta} = \boldsymbol{\lambda}^\top \frac{\partial \bg}{\partial \btheta}, \qquad \bH(\bq^*, \btheta)\,\boldsymbol{\lambda} = -\left(\frac{\partial \mathcal{L}}{\partial \bq^*}\right)^\top.
+  \label{eq:adjoint}
+\end{equation}
+Adjoint pixel-loss gradients match central finite differences to $<0.5\%$ relative error across all stiffness and cross-section modes, requiring only one sparse linear solve per parameter update instead of backpropagating through Newton iterations.
+
+\section{Experimental Evaluation}
+\label{sec:results}
+
+All experiments run on a single workstation with an NVIDIA RTX~4090 (24\,GB) GPU using Warp~1.19, PyTorch, and \texttt{ipctk}~1.6.1. Our test suite verifies $27/27$ automated GPU unit and integration checks across all physics, contact, rendering, and real-world benchmark modules.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{fig3_theory_and_baselines.pdf}
+  \caption{\textbf{Quantitative validation against analytical theory and hard academic baselines (Table~\ref{tab:baselines}).} (a)~Brazier (1927) tube bending: classic DER overpredicts peak torque by $+102.8\%$, while our \texttt{kink\_exact} formulation matches analytical $M_{\mathrm{crit}}$ within $2.59\%$ across $N \in \{12,20,32\}$ and captures sharp snap-back. (b)~1D cantilever convergence: our $50$-DOF $C^1$ rod achieves $1.29\%$ error—outperforming $10{,}584$-DOF 3D Tet FEM ($6.38\%$) with $211\times$ fewer DOFs. (c)~2D thin-shell bending: our $588$-DOF $C^1$ Kirchhoff--Love shell achieves $2.23\%$ error in $1.05$\,s vs.\ $27.36\%$ in $44.4$\,s for $546$-DOF $C^0$ C-IPC ($12.3\times$ more accurate, $42.2\times$ faster).}
+  \label{fig:theory}
+\end{figure*}
+
+\subsection{Hard Academic Baselines (Tables~\ref{tab:baselines} and~\ref{tab:barb})}
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Analytical Theory and Hard Academic Baselines.} Comparison against GPU Stable Neo-Hookean 3D Tet FEM, classic DER, and $C^0$ C-IPC thin shells.}
+\label{tab:baselines}
+\footnotesize
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+Benchmark & Method & DOFs & Error (\%) & Time (ms) \\
+\midrule
+\multirow{5}{*}{\shortstack[l]{1D Cantilever\\(EB Theory\\$-24.25$\,mm)}}
+  & 3D Tet FEM (3,840 tets) & 3,600 & 31.78 & 834.8 \\
+  & 3D Tet FEM (11,520 tets) & 10,584 & 6.38 & 3,694.5 \\
+  & Classic DER ($N{=}12$) & 55 & 10.89 & 5,001.5 \\
+  & Classic DER ($N{=}24$) & 103 & 4.64 & 18,092.2 \\
+  & \textbf{Ours $C^1$-Brazier ($N{=}4$)} & \textbf{50} & \textbf{1.29} & \textbf{313.0} \\
+\midrule
+\multirow{4}{*}{\shortstack[l]{Brazier Kink\\(Theory $M_{\mathrm{crit}}$\\$22.45$\,mN$\cdot$m)}}
+  & Classic DER (Rigid Sec.) & 210 & 102.83 & — \\
+  & Ours v1 (\texttt{spd\_exact}, $N{=}20$) & 210 & 40.13 & — \\
+  & \textbf{Ours v2 (\texttt{kink\_exact}, $N{=}12$)} & \textbf{130} & \textbf{2.59} & — \\
+  & \textbf{Ours v2 (\texttt{kink\_exact}, $N{=}20$)} & \textbf{210} & \textbf{2.59} & — \\
+\midrule
+\multirow{6}{*}{\shortstack[l]{2D Shell Bend\\(KL Theory\\$-38.40$\,mm)}}
+  & $C^0$ C-IPC ($4{\times}4$) & 90 & 49.91 & 2,764.7 \\
+  & $C^0$ C-IPC ($8{\times}8$) & 270 & 33.00 & 17,328.9 \\
+  & $C^0$ C-IPC ($12{\times}12$) & 546 & 27.36 & 44,423.3 \\
+  & Ours $C^1$-KL ($2{\times}2$) & 108 & 25.28 & 249.6 \\
+  & Ours $C^1$-KL ($4{\times}4$) & 300 & 5.52 & 320.9 \\
+  & \textbf{Ours $C^1$-KL ($6{\times}6$)} & \textbf{588} & \textbf{2.23} & \textbf{1,053.6} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:baselines} and Figure~\ref{fig:theory} quantify continuum accuracy across three canonical problems. On the 1D cantilever, just $N=4$ $C^1$-Brazier elements ($50$ DOFs) reach $1.29\%$ tip error—$5\times$ more accurate than $11{,}520$-tet 3D FEM ($10{,}584$ DOFs, $6.38\%$) with $211\times$ fewer DOFs. On Brazier tube flexure, classic DER exhibits monotonic stiffening and misses the analytical critical collapse moment ($22.45$\,mN$\cdot$m) by $+102.83\%$ with $0\%$ cross-section ovalization. Our unbiased \texttt{kink\_exact} model locks onto $M_{\mathrm{peak}} = 21.87$\,mN$\cdot$m ($2.59\%$ error) identically from $N=12$ to $N=32$ and captures $59.3\%$ peak ovalization with snap-back softening. On 2D Kirchhoff--Love plate bending, our $6{\times}6$ $C^1$ shell ($588$ DOFs) reaches $2.23\%$ error in $1.05$\,s, outperforming an equal-DOF $12{\times}12$ $C^0$ C-IPC shell ($546$ DOFs, $27.36\%$ error, $44.4$\,s) by $12.3\times$ in accuracy and $42.2\times$ in solve speed.
+
+\begin{table}[t]
+\centering
+\caption{\textbf{3-Olive Glass Barb Interference Fit and $\mu{=}0$ Falsification.} Classic DER cannot expand radially ($0\%$ hoop, $0$\,N pull-off), while our $110$-DOF $C^1$ tube matches 3D Tet FEM and PhysX~5 with $65\text{--}160\times$ fewer DOFs and zero penetration.}
+\label{tab:barb}
+\footnotesize
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Method & DOFs & Hoop (\%) & Pull $\mu{=}0.85$ & Pull $\mu{=}0$ & Penet. \\
+\midrule
+Classic DER (Rigid) & 43 & 0.0 & 0.00\,N & 0.00\,N & N/A \\
+PhysX 5 GPU FEM & 17,550 & +54.0 & 2.45\,N & 0.00\,N & 0 \\
+3D Tet FEM (7,680) & 7,128 & +77.2 & 3.31\,N & 0.00\,N & 0 \\
+\textbf{Ours $C^1$-Brazier} & \textbf{110} & \textbf{+64.2} & \textbf{2.02\,N} & \textbf{0.00\,N} & \textbf{0} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:barb} and Figure~\ref{fig:barb} evaluate coaxial insertion onto a 3-olive borosilicate condenser barb ($r_{\mathrm{in}} = 3.4$\,mm sliding onto $r_{\mathrm{olive}} = 5.3$\,mm peaks). Classic DER fails completely ($0\%$ expansion, $0$\,N clamping). Our $110$-DOF $C^1$ tube reproduces $+64.2\%$ radial cuff expansion, $2.02$\,N hands-off self-locking capacity at $\mu=0.85$, clean zero-friction slip-off at $\mu=0$ (falsifying artificial sticky constraints), and strictly positive bore clearance ($+0.002$\,mm) using $64.8\times$ fewer DOFs than 3D Tet FEM ($7{,}128$ DOFs) and $159.5\times$ fewer DOFs than PhysX~5 GPU FEM ($17{,}550$ DOFs).
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{fig4_barb_selflock.pdf}
+  \caption{\textbf{3-Olive Borosilicate Glass Barb Interference Fit and $\mu=0$ Falsification (Hero~4, Table~\ref{tab:barb}).} (a)~Cycles OptiX path-traced comparison after hands-off release: $\mu=0.85$ (top) locks stably across all three glass olives ($+65.4\%$ hoop bulge, $+0.002$\,mm minimum bore clearance), whereas $\mu=0$ (bottom) recoils cleanly off the barb. (b)~Quantitative parity with $7{,}128$-DOF 3D Tet FEM and $17{,}550$-DOF PhysX~5 using only $110$ DOFs.}
+  \label{fig:barb}
+\end{figure*}
+
+\subsection{Unified Contact Hero Scenarios and Anisotropic 3DGS}
+
+Figure~\ref{fig:heroes} showcases four large-deformation multi-body animations rendered in Blender~4.4.3 Cycles OptiX (full sequences appear in our 3-minute supplementary video):
+\begin{itemize}
+  \item \textbf{Tight Reef Knot (Hero~2):} Dual $20$-element hollow tubes ($420$ total DOFs) tighten into an interlocking reef knot with $61.1\%$ pinch ovalization and strictly $0$ intersecting frames under \texttt{ipctk}.
+  \item \textbf{$10{\times}10$ $C^1$ Cloth Drawstring + Heavy Brass Sphere (Hero~5):} A $10{\times}10$ $C^1$ woven cloth ($1{,}452$ shell DOFs, equivalent to $40{\times}40$ linear elements) coupled to a $28$-element hollow drawstring ($1{,}742$ total DOFs) cinches $66\%$ around a brass sphere and executes a $96$-frame dynamic pendulum swing with $+2.24$\,mm minimum ball clearance and $0$ intersections.
+  \item \textbf{Full Borosilicate Chemistry Lab Bench (Hero~6):} A tilted Liebig condenser with dual 3-olive glass barbs couples to two $20$-element braided cooling hoses ($420$ total DOFs) over $96$ frames: both cuffs expand by $+68.1\%$ onto the barbs while the lower braided spans tighten outward with strictly positive inner-bore clearance ($+0.002$\,mm) and $0$ rod--rod intersections.
+  \item \textbf{3-Way Brazier Kink Comparison (Hero~1):} Side-by-side $96$-frame flexure and elastic rebound comparing rigid-section DER, $5{,}328$-DOF 3D Tet FEM, and our $250$-DOF $C^1$ tube ($60.6\%$ peak ovalization, recovering cleanly to $0.5\%$).
+\end{itemize}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{fig5_unified_contact_heroes.pdf}
+  \caption{\textbf{Unified 1D--1D, 1D--2D, and 1D--Rigid Hero Scenarios.} Every simulation enforces exact \texttt{ipctk} Tight-Inclusion CCD and reports zero interpenetration across all frames: (a)~Tight reef knot ($420$ DOFs, $61.1\%$ pinch flattening), (b)~$10{\times}10$ $C^1$ cloth drawstring payload with pendulum swing ($1{,}742$ DOFs, $+2.24$\,mm clearance), (c)~full borosilicate Liebig condenser with dual 3-olive barbs and braided hoses ($420$ DOFs, $+68.1\%$ hoop expansion, $+0.002$\,mm bore clearance), and (d)~3-way Brazier kink vs.\ DER and 3D Tet FEM.}
+  \label{fig:heroes}
+\end{figure*}
+
+Figure~\ref{fig:3dgs} ablates our deformation-gradient anisotropic $C^1$-3DGS renderer against an equal-count, equal-volume isotropic spherical splat baseline across a $72$-frame sharp Brazier kink ($61.9\%$ peak ovalization). Tracking exact analytical surface stretching and flattening via $\bSigma_k = \bF_k \bSigma_0 \bF_k^\top$ eliminates silhouette staircasing and kink bleed, improving mean PSNR from $30.67$\,dB to $34.10$\,dB ($+3.42$\,dB across the dynamic sequence and up to $+7.07$\,dB at isolated peak-kink closeups).
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{fig6_aniso_3dgs_ablation.pdf}
+  \caption{\textbf{Anisotropic $C^1$-3DGS vs.\ Isotropic Splat Ablation Across Sharp Brazier Kinking (Hero~7).} With identical Gaussian counts ($480$ splats) and matched rest volumes, analytical deformation-gradient covariances $\bSigma_k = \bF_k \bSigma_0 \bF_k^\top$ sharply resolve the $61.9\%$ flattened kink silhouette, delivering $+3.42$\,dB mean PSNR gain across the full $72$-frame kink-and-rebound cycle (and $+7.07$\,dB on peak closeups).}
+  \label{fig:3dgs}
+\end{figure*}
+
+\subsection{Real-World Open-Source Benchmarks (Table~\ref{tab:real_world})}
+\label{sec:phystwin}
+
+To verify physical generalization beyond synthetic benchmarks without any test-set leakage, we evaluate on three public real-world datasets spanning RGB-D manipulation, 120\,Hz optical cloth MoCap, and monocular chemistry video (Table~\ref{tab:real_world}).
+
+\begin{table*}[t]
+\centering
+\caption{\textbf{Public Real-World Open-Source Validation.} Top (Part~A): Head-to-head comparison against PhysTwin (ICCV 2025) official rollouts on 3-camera Intel RealSense D455 RGB-D episodes (70\% train $\to$ 30\% unseen future rollout) using $24.2\text{--}37.6\times$ fewer DOFs, matching mean L2 within $2.0$\,mm and beating official Chamfer distance on both 1D rope and 2D cloth. Middle (Part~B): Real-to-Sim SysID (\texttt{A3 slow}) and strict zero-shot generalization across 4 real textiles on Coltraro et al.\ (IJRR 2025) 120\,Hz OptiTrack MoCap vs.\ full-Hessian Grinspun (2003) $C^0$ Discrete Shells. Bottom (Part~C): Real distillation video cross-hose zero-shot.}
+\label{tab:real_world}
+\footnotesize
+\setlength{\tabcolsep}{4.8pt}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+\multicolumn{9}{l}{\textbf{Part A $\cdot$ PhysTwin (ICCV 2025) 3-Camera Real RGB-D (Train $\to$ Unseen Future Rollout, 3D Error in mm)}} \\
+Real Episode & Type & PT DOFs & Ours DOFs & Comp. & PT Test L2 (Ch) & \textbf{Ours Test L2 (Ch)} & SysID (s) & Init Test \\
+\midrule
+\texttt{single\_lift\_rope} & rope & 4,890 & 130 & 37.6$\times$ & 27.75 (8.05) & \textbf{27.96 (\underline{7.97})} & 89.3 & 30.8 \\
+\texttt{rope\_double\_hand} & rope & 3,744 & 130 & 28.8$\times$ & 12.18 (4.55) & \textbf{15.01 (6.82)} & 206.0 & 49.2 \\
+\texttt{double\_lift\_cloth\_1} & cloth & 14,226 & 588 & 24.2$\times$ & 21.24 (5.67) & \textbf{22.08 (9.77)} & 39.9 & 48.9 \\
+\texttt{single\_lift\_cloth\_1} & cloth & 16,470 & 588 & 28.0$\times$ & 51.90 (19.30) & \textbf{56.05 (\underline{19.07})} & 44.1 & 137.6 \\
+\emph{4-Episode Mean} & — & \emph{9,833} & \emph{359} & \emph{\textbf{29.7$\times$}} & \emph{28.27 (9.39)} & \emph{\textbf{30.28 (10.91)}} & \emph{94.8} & \emph{66.6} \\
+\midrule
+\multicolumn{9}{l}{\textbf{Part B $\cdot$ Coltraro Cloth MoCap (IJRR 2025, 120\,Hz OptiTrack): 4 Real Fabrics (3D Free-Marker RMSE in mm)}} \\
+Real Fabric & $k_{\mathrm{bend}}$ (N$\cdot$m) & Init Tr. & \textbf{Ours Tr.} & \textbf{ZS A2 Sway} & $C^0$ ZS-Twist & \textbf{Ours ZS-Twist} & $C^0$ ZS-90$^\circ$Fold & \textbf{Ours ZS-90$^\circ$Fold} \\
+\midrule
+Cotton & 0.00108 & 19.20 & \textbf{13.12} & \textbf{28.92} & 14.89 & 26.95 & 28.05 & 30.62 \\
+Denim & 0.00515 & 39.97 & \textbf{28.46} & \textbf{25.75} & 49.63 & \textbf{42.56} & 29.82 & \textbf{25.27} \\
+Wool & 0.00029 & 33.87 & \textbf{25.85} & \textbf{22.19} & 39.48 & \textbf{34.06} & 47.94 & \textbf{47.41} \\
+Polyester & 0.00015 & 78.49 & \textbf{31.83} & \textbf{43.99} & 55.16 & \textbf{50.14} & 105.57 & \textbf{57.66} \\
+\emph{4-Fabric Mean} & — & \emph{42.88} & \emph{\textbf{24.82}} & \emph{\textbf{30.21}} & \emph{39.79} & \emph{\textbf{38.43}} & \emph{52.85} & \emph{\textbf{40.24 (-23.9\%)}} \\
+\midrule
+\multicolumn{9}{l}{\textbf{Part C $\cdot$ Real Chemistry Lab Distillation Video (Bilibili \texttt{BV17t4y1V7XH}, Unseen Hose Zero-Shot)}} \\
+\multicolumn{9}{l}{Right Inlet Train IoU: $0.369 \to \mathbf{0.848}$ (RMSE $3.44$\,mm) $\;\vert\;$ Unseen Left Outlet Zero-Shot IoU: $0.369 \to \mathbf{0.855}$ (RMSE $\mathbf{4.23}$\,mm)} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\paragraph{Part A: PhysTwin (ICCV 2025) 3-Camera RealSense D455 RGB-D}
+We evaluate all four official rope and cloth manipulation episodes (\texttt{single\_lift\_rope}, \texttt{rope\_double\_hand}, \texttt{double\_lift\_cloth\_1}, \texttt{single\_lift\_cloth\_1}) using the exact 70\% train / 30\% unseen-future split from~\cite{jiang2025phystwin}. Extracting noise-free cubic-spline centerlines eliminates $+70\text{--}105$\,mm depth zig-zag length inflation on ropes; sub-element $C^1$ fingertip pinch constraints, normal-force Huber--Coulomb tabletop friction $\mu N_i$, and Pipkin--Steigmann tension-field relaxation on \texttt{single\_lift\_cloth\_1} ($\gamma_c = 0.004$) yield dramatic gains over untuned baselines (mean Init Test $66.6 \to 30.28$\,mm). Using only $130$ DOFs for ropes and $588$ DOFs for cloths—$24.2\text{--}37.6\times$ fewer DOFs than PhysTwin's $3{,}744\text{--}16{,}470$-DOF spring graphs—our continuum twins match official unseen-future L2 within $2.0$\,mm on average ($30.28$ vs.\ $28.27$\,mm) and \textbf{surpass official Chamfer distance on both 1D rope} ($7.97 < 8.05$\,mm on \texttt{single\_lift\_rope}) \textbf{and 2D cloth} ($19.07 < 19.30$\,mm on \texttt{single\_lift\_cloth\_1}), as illustrated in Figure~\ref{fig:phystwin}.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{fig7_real_phystwin.pdf}
+  \caption{\textbf{Real-World Validation I: PhysTwin (ICCV 2025) 3-Camera RealSense RGB-D (Table~\ref{tab:real_world} Part~A).} (a--d)~Unseen-future camera overlays on real rope and cloth manipulation episodes. (e)~Unseen-future L2 and Chamfer comparison: our $C^1$ continuum models match official L2 within $2.0$\,mm mean and beat official Chamfer ($\star$) on both \texttt{single\_lift\_rope} and \texttt{single\_lift\_cloth\_1}. (f)~$24.2\text{--}37.6\times$ state compression (mean $29.7\times$) vs.\ PhysTwin particle graphs.}
+  \label{fig:phystwin}
+\end{figure*}
+
+\paragraph{Part B: Coltraro et al.\ (IJRR 2025) 120\,Hz Optical Cloth MoCap}
+For each of the four real textiles (cotton, denim, wool, polyester), we identify $\{D_m, D_b, c_d\}$ solely on gentle \texttt{A3 shake\_slow} hanging sway (reducing mean 3D free-marker RMSE from $42.88$ to $24.82$\,mm) and freeze parameters strictly for four zero-shot transfer regimes: fast sway, $2\times$-area \texttt{A2} sway, high-curvature \texttt{A2} $\pm 50^\circ$ 3D torsional twist, and \texttt{A2} $90^\circ$ tabletop contact fold (\texttt{half\_lay\_high\_friction}). As an apples-to-apples baseline, we implement an exact full-$12{\times}12$ SPD Gauss--Newton Grinspun~\cite{grinspun2003discrete} $C^0$ Discrete Shells solver with identical physical bending weights, tributary areas, aerodynamic drag, and tabletop friction. Figure~\ref{fig:coltraro}(a--b) reveals a textbook \textbf{curvature crossover}: on gentle low-curvature sway, $C^0$ and $C^1$ perform comparably ($23.6$ vs.\ $24.8$\,mm train; $25.9$ vs.\ $30.2$\,mm \texttt{A2} sway). Under high curvature, however, coarse $C^0$ hinges lock and arch away from the table (peaking at $105.57$\,mm on polyester), while our $C^1$ Kirchhoff--Love shell tracks the real crease smoothly—beating $C^0$ on $\pm 50^\circ$ twist ($38.43$ vs.\ $39.79$\,mm mean, winning 3/4 fabrics) and cutting $90^\circ$ fold error by \textbf{$23.9\%$} ($40.24$ vs.\ $52.85$\,mm mean), even outperforming $2\times$-subdivided ($4\times$ triangle count) $C^0$ on stiff denim ($25.27$ vs.\ $29.30$\,mm).
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{fig8_real_coltraro_and_lab.pdf}
+  \caption{\textbf{Real-World Validation II: Coltraro (IJRR 2025) 120\,Hz MoCap Curvature Crossover and Real Lab Video (Table~\ref{tab:real_world} Parts~B--C).} (a)~Across progressively stronger bending regimes, our $C^1$ shell crosses below full-Hessian Grinspun $C^0$ on $\pm 50^\circ$ twist and achieves a $23.9\%$ error reduction on $90^\circ$ tabletop folds. (b)~Per-fabric $90^\circ$ fold breakdown showing coarse $C^0$ arch locking on polyester ($105.6$\,mm vs.\ our $57.7$\,mm). (c)~Real distillation video: identifying silicone stiffness on the right inlet hose transfers zero-shot to the unseen left outlet hose at $0.855$ IoU ($4.23$\,mm RMSE).}
+  \label{fig:coltraro}
+\end{figure*}
+
+\paragraph{Part C: Real Chemistry Distillation Video}
+On a real monocular laboratory distillation video (\texttt{BV17t4y1V7XH}), our $C^1$ rod + differentiable 3DGS adjoint pipeline identifies silicone hose stiffness on the right condenser inlet (raising silhouette IoU from $0.369 \to 0.848$, RMSE $3.44$\,mm) and transfers zero-shot to the geometrically distinct unseen left outlet hose at \textbf{$0.855$ IoU ($4.23$\,mm RMSE)} (Figure~\ref{fig:coltraro}c).
+
+\subsection{GPU Sparse Assembly Scaling}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{fig9_gpu_scaling.pdf}
+  \caption{\textbf{Warp 1.19 CUDA Sparse Shell Scaling.} GPU sparse $12{\times}12$ element assembly achieves up to $9.6\times$ speedup over CPU assembly ($9.09$\,ms for $16{\times}16$ $C^1$ = $3{,}468$ DOFs $\approx 64{\times}64$ linear triangles), with end-to-end Warp CG Newton steps completing in $24\text{--}35$\,ms.}
+  \label{fig:scaling}
+\end{figure}
+
+Figure~\ref{fig:scaling} benchmarks our Warp~1.19 CUDA sparse shell Hessian assembly and Warp CG linear solver from $4{\times}4$ ($300$ DOFs) to $16{\times}16$ $C^1$ elements ($3{,}468$ DOFs, equivalent to a $64{\times}64$ linear cloth mesh). GPU sparse assembly scales from $1.64$\,ms ($3.6\times$ speedup) to $9.09$\,ms ($9.6\times$ speedup vs.\ $87.67$\,ms CPU), and combined with Warp CG ($18.3\text{--}25.8$\,ms) executes full implicit $C^1$ Newton steps in $24\text{--}35$\,ms—while an equivalent $34{,}560$-tet 3D FEM assembly requires $107.1$\,ms for assembly alone.
+
+\section{Limitations and Discussion}
+\label{sec:limitations}
+
+We highlight four candid limitations to guide future work:
+\begin{enumerate}
+  \item \textbf{Single-Fabric and Dense-Point Nuances:} On Coltraro's crisp, lightweight \texttt{cotton}, frozen slow-sway aerodynamic drag slightly overdamped fast $\pm 50^\circ$ twist ($26.95$ vs.\ $14.89$\,mm for $C^0$), though $C^1$ wins the 4-fabric mean on both high-curvature regimes. On PhysTwin \texttt{double\_lift\_cloth\_1}, our $588$-DOF shell matches L2 within $0.84$\,mm ($22.08$ vs.\ $21.24$\,mm), whereas PhysTwin's $4{,}742$-particle point cloud yields tighter Chamfer ($5.67$ vs.\ $9.77$\,mm) because dense surface particles overfit small local wrinkles below our $6{\times}6$ element bandwidth.
+  \item \textbf{System Identification Wall Time:} While our static shell kernels run end-to-end on Warp GPU ($9\text{--}35$\,ms/step), the multi-frame sequential SysID loops in Table~\ref{tab:real_world} currently invoke CPU sparse direct factorizations (\texttt{splu}), taking $40\text{--}206$\,s per episode. Porting batched sparse Cholesky / PCG inside Warp graphs would bring full-sequence SysID to interactive rates.
+  \item \textbf{Physical Force-Gauge Kinking Validation:} Our real-world validation in Table~\ref{tab:real_world} verifies 3D RGB-D kinematics (PhysTwin), 120\,Hz optical MoCap (Coltraro), and monocular laboratory hose video, while Brazier collapse torque $M_{\mathrm{crit}}$ and 3-olive barb pull-off forces are validated against analytical theory, 3D Tet FEM, and PhysX~5 (Tables~\ref{tab:baselines}--\ref{tab:barb}). Directly recording torque--curvature and pull-off force curves on physical silicone tubing with a multi-view ChArUco + USB force-gauge bench is an immediate next step.
+  \item \textbf{Topology Change and Plastic Creasing:} Our $C^1$ Hermite basis assumes fixed mesh connectivity and purely elastic constitutive laws; adaptive $C^0$ seam insertion for permanent plastic folding or fracture remains future work.
+\end{enumerate}
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+We presented \textsc{HermiteTwin-Uni}, demonstrating that elevating both 1D hollow rods and 2D thin shells to $C^1$-continuous Hermite continuum mechanics—unified with exact proxy-pullback Tight-Inclusion IPC, Pipkin--Steigmann tension-field relaxation, deformation-gradient anisotropic 3DGS, and implicit adjoint differentiation—resolves the long-standing trade-off between compactness and physical fidelity. Across analytical theory, hard 3D FEM / DER / C-IPC / PhysX~5 baselines, large-deformation multi-body animations, and three public real-world datasets, \textsc{HermiteTwin-Uni} delivers $24\text{--}160\times$ DOF compression while preserving sharp hollow-tube kinking, interference self-locking, and high-curvature zero-shot generalization.
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}
+

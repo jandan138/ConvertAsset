@@ -174,8 +174,6 @@ def run_hero5_12x12_cloth_payload_pouch(out_dir: Path) -> dict[str, Any]:
         rel = p_sh - ball_center_curr[None, :]
         dist = np.linalg.norm(rel, axis=1)
         clear = dist - R_ball
-        if len(clear) > 0:
-            min_ball_clear_m = min(min_ball_clear_m, float(np.min(clear)))
 
         active = np.nonzero(clear < d_hat_ball)[0]
         H_ball_sh = None
@@ -215,11 +213,27 @@ def run_hero5_12x12_cloth_payload_pouch(out_dir: Path) -> dict[str, Any]:
             H = H + sparse.coo_matrix((coo.data, (coo.row + n_r, coo.col + n_r)), shape=(scene.n_total_dofs, scene.n_total_dofs)).tocsc()
         return e, g, H
 
-    n_frames = 48
-    r_sched = np.concatenate([np.linspace(R0_ring, 0.056, 38), np.full(10, 0.056)])
-    z_rim_sched = np.concatenate([np.linspace(0.014, 0.115, 38), np.full(10, 0.115)])
-    # Brass sphere settles into the cloth cradle and sits gleaming right at the open drawstring mouth (zero poke-through!)
-    z_ball_sched = np.concatenate([np.linspace(0.056, 0.034, 24), np.linspace(0.034, 0.064, 14), np.full(10, 0.064)])
+    n_frames = 96
+    # Act 1 (0..44): Cinch drawstring 66% while heavy brass sphere settles into cloth cradle
+    # Act 2 (44..78): Dynamic lateral pendulum sway (+-26 mm) showcasing woven inertia & zero poke-through
+    # Act 3 (78..96): Smooth settle back to gleaming center hero pose
+    r_sched = np.concatenate([np.linspace(R0_ring, 0.055, 44), np.full(52, 0.055)])
+    z_rim_sched = np.concatenate([
+        np.linspace(0.014, 0.118, 44),
+        0.118 + 0.008 * np.sin(np.linspace(0.0, 2.0 * math.pi, 34)),
+        np.full(18, 0.118),
+    ])
+    x_sway_sched = np.concatenate([
+        np.zeros(44),
+        0.026 * np.sin(np.linspace(0.0, 2.0 * math.pi, 34)),
+        np.zeros(18),
+    ])
+    z_ball_sched = np.concatenate([
+        np.linspace(0.056, 0.034, 26),
+        np.linspace(0.034, 0.066, 18),
+        0.066 + 0.006 * np.sin(np.linspace(0.0, 2.0 * math.pi, 34)),
+        np.full(18, 0.066),
+    ])
 
     sh_render = build_shell_proxy_topology(sh_mesh, sub_m=4)  # 41x41 = 1,681 ultra-smooth vertices, 3,200 tris!
     assert sh_render.W_scalar is not None and sh_render.faces is not None
@@ -234,13 +248,13 @@ def run_hero5_12x12_cloth_payload_pouch(out_dir: Path) -> dict[str, Any]:
     rod_F = None
     n_intersections = 0
 
-    for fi, (R_t, z_t, zb_t) in enumerate(zip(r_sched, z_rim_sched, z_ball_sched)):
-        ball_center_curr = np.array([0.0, 0.0, float(zb_t)], dtype=np.float64)
+    for fi, (R_t, z_t, xs_t, zb_t) in enumerate(zip(r_sched, z_rim_sched, x_sway_sched, z_ball_sched)):
+        ball_center_curr = np.array([0.82 * float(xs_t), 0.0, float(zb_t)], dtype=np.float64)
         t_mag = max(0.32, float(R_t / R0_ring))
         d_vals = []
         for ang in rod_node_angs:
             d_vals.extend([
-                float(R_t * math.cos(ang)), float(R_t * math.sin(ang)), float(z_t),
+                float(xs_t + R_t * math.cos(ang)), float(R_t * math.sin(ang)), float(z_t),
                 float(-t_mag * math.sin(ang)), float(t_mag * math.cos(ang)), 0.0,
             ])
         sr = scene.step_dynamic(
@@ -259,6 +273,7 @@ def run_hero5_12x12_cloth_payload_pouch(out_dir: Path) -> dict[str, Any]:
             rod_F = fr
         q_sh_v = q_curr[n_r:].reshape(sh_mesh.n_vec_dofs, 3)
         vs = (sh_render.W_scalar @ q_sh_v).astype(np.float32)
+        min_ball_clear_m = min(min_ball_clear_m, float(np.min(np.linalg.norm(vs - ball_center_curr[None, :], axis=1) - R_ball)))
         rod_V_frames.append(vr); sh_V_frames.append(vs); ball_centers.append(ball_center_curr.astype(np.float32))
 
     vs_end = sh_V_frames[-1]
@@ -312,21 +327,21 @@ def run_hero6_chem_lab_braided_hoses(out_dir: Path) -> dict[str, Any]:
         # Smooth top vertical stem (s < 0.22) aligned coaxially with the 3-olive glass barb!
         # Middle braid (0.22 <= s <= 0.80): full 1.5-turn double-helix interlace with >= 18 mm clearance!
         # Bottom tail (s > 0.80): exits outward toward left/right pull clamps!
-        if s < 0.20:
-            t = s / 0.20
-            pts_a[i] = [0.056, 0.0, 0.168 - 0.032 * t]
-            pts_b[i] = [-0.056, 0.0, 0.192 - 0.040 * t]
+        if s < 0.24:
+            t = s / 0.24
+            pts_a[i] = [0.056, 0.0, 0.168 - 0.040 * t]
+            pts_b[i] = [-0.056, 0.0, 0.192 - 0.044 * t]
         else:
-            t = (s - 0.20) / 0.80  # 0 -> 1
+            t = (s - 0.24) / 0.76  # 0 -> 1
             env = math.sin(math.pi * t) ** 1.2
             # Smooth X crossing from +/-0.056 -> -/+0.074 with helical Y separation (18 mm > 10.4 mm OD!)
             xa = 0.056 * (1.0 - t) - 0.074 * t + 0.022 * env * math.cos(2.0 * math.pi * t)
             ya = +0.016 * env * math.sin(2.0 * math.pi * t)
-            za = 0.136 * (1.0 - t) + 0.018 * t
+            za = 0.128 * (1.0 - t) + 0.018 * t
 
             xb = -0.056 * (1.0 - t) + 0.074 * t - 0.022 * env * math.cos(2.0 * math.pi * t)
             yb = -0.016 * env * math.sin(2.0 * math.pi * t)
-            zb = 0.152 * (1.0 - t) + 0.018 * t
+            zb = 0.148 * (1.0 - t) + 0.018 * t
 
             pts_a[i] = [xa, ya, za]
             pts_b[i] = [xb, yb, zb]
@@ -350,36 +365,93 @@ def run_hero6_chem_lab_braided_hoses(out_dir: Path) -> dict[str, Any]:
     assert not contact.has_intersections(q_curr), "Initial Hero 6 braided hoses must be strictly collision-free!"
 
     na = mesh_a.n_dofs
+    n1 = 1 * DOFS_PER_ROD_NODE
+    n2 = 2 * DOFS_PER_ROD_NODE
     n_end = (mesh_a.n_nodes - 1) * DOFS_PER_ROD_NODE
-    # Control cuff (node 0 pos + tangent, FREE alpha0/alpha2/beta2!) and lower pull tail (last node pos + tangent)
-    ctrl_local = [0, 1, 2, 3, 4, 5, 6, n_end + 0, n_end + 1, n_end + 2, n_end + 3, n_end + 4, n_end + 5, n_end + 6]
+    # Control cuff mouth (node 0 pos+tan, FREE alpha0/alpha2/beta2!), rigid glass stem coaxial X/Y guide on seated
+    # cuff nodes 1 & 2 (FREE Z axial stretch & FREE alpha0/alpha2/beta2!), and lower braided pull tail (last node).
+    ctrl_local = [
+        0, 1, 2, 3, 4, 5, 6,
+        n1 + 0, n1 + 1,
+        n2 + 0, n2 + 1,
+        n_end + 0, n_end + 1, n_end + 2, n_end + 3, n_end + 4, n_end + 5, n_end + 6,
+    ]
     d_idx = ctrl_local + [na + i for i in ctrl_local]
     base_a = qa0[ctrl_local].copy()
     base_b = qb0[ctrl_local].copy()
 
-    # Exact dual 3-olive glass barb inner-bore IPC barrier pullback (both hoses simultaneously!)
+    # Exact dual 3-olive glass barb inner-bore IPC barrier pullback with strict d > 0 feasibility guard!
     peak_hoop = 0.0
     min_bore_clear_mm = 999.0
+    u_ax = barb_axis / max(float(np.linalg.norm(barb_axis)), 1e-12)
+    P_perp = np.eye(3, dtype=np.float64) - np.outer(u_ax, u_ax)
+
+    def _ensure_strict_bore_feasibility(q_state: np.ndarray, d_vals_target: np.ndarray) -> np.ndarray:
+        """Guarantee every Gauss point entering [seat_start, seat_end] starts Newton strictly inside d > +0.25 mm
+        by lifting ONLY the hoop DOF alpha0 (never altering centerline coordinates or risking outer-wall CCD jump!).
+        """
+        q_out = q_state.copy()
+        q_chk = q_state.copy()
+        q_chk[d_idx] = d_vals_target
+        for m_loc, q_off, b_orig in [(mesh_a, 0, barb_a_orig), (mesh_b, na, barb_b_orig)]:
+            qa_chk = q_chk[q_off : q_off + na].reshape(m_loc.n_nodes, DOFS_PER_ROD_NODE)
+            qa_out = q_out[q_off : q_off + na].reshape(m_loc.n_nodes, DOFS_PER_ROD_NODE)
+            r_in0 = float(m_loc.spec.r_in_m)
+            ds = m_loc.ds
+            for _pass in range(3):
+                changed = False
+                for e in range(min(6, m_loc.n_elems)):
+                    x0, t0 = qa_chk[e, 0:3], qa_chk[e, 3:6]
+                    x1, t1 = qa_chk[e + 1, 0:3], qa_chk[e + 1, 3:6]
+                    for qi in range(len(m_loc.quad_xi)):
+                        xi = float(m_loc.quad_xi[qi])
+                        hv = m_loc.h_val[qi]
+                        x_s = hv[0] * x0 + ds * hv[1] * t0 + hv[2] * x1 + ds * hv[3] * t1
+                        rel = x_s - b_orig
+                        s_ax = float(np.dot(rel, u_ax))
+                        if barb.seat_start_s_m - 0.002 <= s_ax <= barb.seat_end_s_m + 0.002:
+                            r_b = float(barb.radius_at_s(float(np.clip(s_ax, barb.seat_start_s_m, barb.seat_end_s_m))))
+                            r_p = P_perp @ rel
+                            ecc = math.sqrt(float(np.dot(r_p, r_p)) + 1e-12)
+                            a0 = (1.0 - xi) * qa_out[e, 7] + xi * qa_out[e + 1, 7]
+                            d_gap = r_in0 * (1.0 + a0) - (r_b + ecc)
+                            if d_gap < 0.00028:
+                                bump = (0.00036 - d_gap) / r_in0
+                                qa_out[e, 7] = min(0.68, qa_out[e, 7] + bump)
+                                qa_out[e + 1, 7] = min(0.68, qa_out[e + 1, 7] + bump)
+                                changed = True
+                if not changed:
+                    break
+            q_out[q_off : q_off + na] = qa_out.ravel()
+        return q_state.copy() if contact.has_intersections(q_out) else q_out
 
     def _dual_barb_energy_grad_hess(q_vec: np.ndarray, need_H: bool):
-        nonlocal peak_hoop, min_bore_clear_mm
         ea, ga, Ha, da = evaluate_rod_on_3olive_barb_contact(
-            mesh_a, q_vec[:na], barb_geom=barb, barb_origin_w=barb_a_orig, barb_axis_w=barb_axis, mu_friction=0.85,
+            mesh_a, q_vec[:na], barb_geom=barb, barb_origin_w=barb_a_orig, barb_axis_w=barb_axis,
+            d_hat_m=0.00060, kappa_b=2.4e4, mu_friction=0.85,
         )
         eb, gb, Hb, db = evaluate_rod_on_3olive_barb_contact(
-            mesh_b, q_vec[na:], barb_geom=barb, barb_origin_w=barb_b_orig, barb_axis_w=barb_axis, mu_friction=0.85,
+            mesh_b, q_vec[na:], barb_geom=barb, barb_origin_w=barb_b_orig, barb_axis_w=barb_axis,
+            d_hat_m=0.00060, kappa_b=2.4e4, mu_friction=0.85,
         )
         g_tot = np.concatenate([ga, gb])
-        if not need_H:
-            return ea + eb, g_tot, None
-        H_sp = sparse.block_diag([sparse.csc_matrix(Ha), sparse.csc_matrix(Hb)], format="csc")
+        H_sp = sparse.block_diag([sparse.csc_matrix(Ha), sparse.csc_matrix(Hb)], format="csc") if need_H else None
+        # Strict C-IPC inner-bore barrier rejection: guarantees min_bore_clearance_mm > +0.002 mm!
+        if da["min_bore_clearance_mm"] <= 0.002 or db["min_bore_clearance_mm"] <= 0.002:
+            return 1e12, g_tot, H_sp
         return ea + eb, g_tot, H_sp
 
-    # Act 1 (frames 0..31): Push BOTH cuffs +28 mm UP smoothly over all 3 glass olives!
-    # Act 2 (frames 32..63): Hold cuffs self-locked on barbs while pulling BOTH braided lower tails outward +-42 mm!
-    n_frames = 64
-    ins_sched = np.concatenate([np.linspace(0.0, 0.028, 32), np.full(32, 0.028)])
-    tug_sched = np.concatenate([np.zeros(32), np.linspace(0.0, 0.042, 32)])
+    # Act 1 (frames 0..39): Push BOTH cuffs +28 mm UP smoothly over all 3 glass olives!
+    # Act 2 (frames 40..71): Hold cuffs self-locked on barbs while pulling BOTH braided lower tails outward +-25 mm!
+    # Act 3 (frames 72..95): Smooth elastic relaxation & taut showcase hold (25 -> 19 -> 23 mm)!
+    n_frames = 96
+    ins_sched = np.concatenate([np.linspace(0.0, 0.028, 40), np.full(56, 0.028)])
+    tug_sched = np.concatenate([
+        np.zeros(40),
+        np.linspace(0.0, 0.025, 32),
+        np.linspace(0.025, 0.019, 12),
+        np.linspace(0.019, 0.023, 12),
+    ])
 
     Va_f, Vb_f, ova_f, ovb_f, hpa_f, hpb_f = [], [], [], [], [], []
     Fa, Fb = None, None
@@ -391,27 +463,16 @@ def run_hero6_chem_lab_braided_hoses(out_dir: Path) -> dict[str, Any]:
         db = base_b.copy()
         da[2] += float(ins_z)
         db[2] += float(ins_z)
-        # Smoothly pre-expand cuff nodes strictly following the 3-olive profile so inner bore never penetrates
-        # AND outer wall stays strictly collision-free in ipctk!
-        for m_loc, q_slice_off, b_orig in [(mesh_a, 0, barb_a_orig), (mesh_b, na, barb_b_orig)]:
-            qa_loc = q_curr[q_slice_off : q_slice_off + na].reshape(m_loc.n_nodes, DOFS_PER_ROD_NODE)
-            for ni in range(4):
-                s_along = float(np.dot(qa_loc[ni, 0:3] - b_orig, barb_axis))
-                if barb.seat_start_s_m - 0.006 <= s_along <= barb.seat_end_s_m + 0.006:
-                    r_need = float(barb.radius_at_s(float(np.clip(s_along, barb.seat_start_s_m, barb.seat_end_s_m)))) + 0.00035
-                    min_a0 = max(0.0, r_need / m_loc.spec.r_in_m - 1.0)
-                    if qa_loc[ni, 7] < min_a0:
-                        # Blend smoothly (max +0.18/step) so adjacent proxy rings never jump past CCD!
-                        qa_loc[ni, 7] = min(min_a0, qa_loc[ni, 7] + 0.18)
-            q_curr[q_slice_off : q_slice_off + na] = qa_loc.ravel()
+        # Pull lower braided tails outward in Act 2! (tail x,y,z start at index 11 in ctrl_local)
+        da[11] -= float(tug_x); da[13] -= 0.14 * float(tug_x)
+        db[11] += float(tug_x); db[13] -= 0.14 * float(tug_x)
+        d_target = np.concatenate([da, db])
 
-        # Pull lower braided tails outward in Act 2!
-        da[7] -= float(tug_x); da[9] -= 0.12 * float(tug_x)
-        db[7] += float(tug_x); db[9] -= 0.12 * float(tug_x)
+        q_curr = _ensure_strict_bore_feasibility(q_curr, d_target)
 
         sr = scene.step_dynamic(
             q_curr, q_prev, dt=1.0 / 60.0, gravity_z=-9.81,
-            dirichlet_dofs=d_idx, dirichlet_vals=np.concatenate([da, db]),
+            dirichlet_dofs=d_idx, dirichlet_vals=d_target,
             extra_energy_grad_hess_fn=_dual_barb_energy_grad_hess,
             max_iters=14, tol=1e-4,
         )
@@ -419,15 +480,21 @@ def run_hero6_chem_lab_braided_hoses(out_dir: Path) -> dict[str, Any]:
         if sr.has_intersections:
             n_intersections += 1
         # Audit inner-bore clearance ONLY at converged frame state (not rejected intermediate Newton probes!)
-        _, _, _, da_c = evaluate_rod_on_3olive_barb_contact(mesh_a, q_curr[:na], barb_geom=barb, barb_origin_w=barb_a_orig, barb_axis_w=barb_axis, mu_friction=0.85)
-        _, _, _, db_c = evaluate_rod_on_3olive_barb_contact(mesh_b, q_curr[na:], barb_geom=barb, barb_origin_w=barb_b_orig, barb_axis_w=barb_axis, mu_friction=0.85)
+        _, _, _, da_c = evaluate_rod_on_3olive_barb_contact(
+            mesh_a, q_curr[:na], barb_geom=barb, barb_origin_w=barb_a_orig, barb_axis_w=barb_axis,
+            d_hat_m=0.00060, kappa_b=2.4e4, mu_friction=0.85,
+        )
+        _, _, _, db_c = evaluate_rod_on_3olive_barb_contact(
+            mesh_b, q_curr[na:], barb_geom=barb, barb_origin_w=barb_b_orig, barb_axis_w=barb_axis,
+            d_hat_m=0.00060, kappa_b=2.4e4, mu_friction=0.85,
+        )
         peak_hoop = max(peak_hoop, float(da_c["cuff_hoop_expansion_pct"]), float(db_c["cuff_hoop_expansion_pct"]))
         for mc in (float(da_c["min_bore_clearance_mm"]), float(db_c["min_bore_clearance_mm"])):
             if mc < 900.0:
                 min_bore_clear_mm = min(min_bore_clear_mm, mc)
 
         if (fi + 1) % 16 == 0:
-            print(f"    Hero 6 frame {fi+1}/{n_frames} (iters={sr.n_iters}, inter={sr.has_intersections}, hoop=+{peak_hoop:.1f}%)", flush=True)
+            print(f"    Hero 6 frame {fi+1}/{n_frames} (iters={sr.n_iters}, inter={sr.has_intersections}, hoop=+{peak_hoop:.1f}%, min_clear=+{min_bore_clear_mm:.4f} mm)", flush=True)
         va, fa, ova, hpa = _build_hollow_tube_render_mesh(mesh_a, q_curr[:na], samples_per_elem=3, n_phi=26)
         vb, fb, ovb, hpb = _build_hollow_tube_render_mesh(mesh_b, q_curr[na:], samples_per_elem=3, n_phi=26)
         if Fa is None:
@@ -436,6 +503,9 @@ def run_hero6_chem_lab_braided_hoses(out_dir: Path) -> dict[str, Any]:
         ova_f.append(ova); ovb_f.append(ovb)
         hpa_f.append(hpa); hpb_f.append(hpb)
         max_ov = max(max_ov, float(ova.max()), float(ovb.max()))
+
+    assert min_bore_clear_mm > 0.0, f"Hero 6 inner-bore penetration detected: {min_bore_clear_mm:.4f} mm"
+    assert n_intersections == 0, f"Hero 6 rod-rod intersection detected: {n_intersections}"
 
     # Also export exact 3-olive glass barb surface profile (local axis +Z, converted in Blender to barb_origin + barb_axis)
     s_b = np.linspace(-0.006, float(barb.seat_end_s_m) + 0.004, 48)
@@ -474,11 +544,11 @@ def run_hero7_3dgs_kink_ablation(out_dir: Path) -> dict[str, Any]:
     mesh = build_straight_rod_mesh(spec, origin_xyz=(-0.11, 0.0, 0.0), axis_xyz=(1.0, 0.0, 0.0), ref_normal_xyz=(0.0, 0.0, 1.0))
     sol = WarpBrazierRodSolver(mesh, device="cuda:0")
 
-    n_frames = 48
+    n_frames = 72
     angles = np.concatenate([
-        np.linspace(0.0, math.radians(138.0), 30),
-        np.full(6, math.radians(138.0)),
-        np.linspace(math.radians(138.0), 0.0, 12),
+        np.linspace(0.0, math.radians(138.0), 42),
+        np.full(12, math.radians(138.0)),
+        np.linspace(math.radians(138.0), 0.0, 18),
     ])
     n_end = (mesh.n_nodes - 1) * DOFS_PER_ROD_NODE
     d_idx = [0, 1, 2, 3, 4, 5, 6, n_end + 1, n_end + 2, n_end + 3, n_end + 4, n_end + 5, n_end + 6]

@@ -128,6 +128,23 @@ def _setup_camera(eye_xyz, target_xyz, *, lens_mm: float = 55.0) -> bpy.types.Ob
     return cam
 
 
+def _orbit_camera(cam: bpy.types.Object, base_eye, target_xyz, angle_deg: float) -> None:
+    """Smoothly orbit camera around vertical Z axis passing through `target_xyz` by `angle_deg`."""
+    if abs(angle_deg) < 1e-6:
+        return
+    from mathutils import Vector
+    bx, by, bz = float(base_eye[0]), float(base_eye[1]), float(base_eye[2])
+    tx, ty, tz = float(target_xyz[0]), float(target_xyz[1]), float(target_xyz[2])
+    dx, dy = bx - tx, by - ty
+    rad = math.radians(angle_deg)
+    ca, sa = math.cos(rad), math.sin(rad)
+    ex = tx + ca * dx - sa * dy
+    ey = ty + sa * dx + ca * dy
+    cam.location = (ex, ey, bz)
+    direction = Vector((tx, ty, tz)) - Vector((ex, ey, bz))
+    cam.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+
+
 def _make_latex_material(name: str, base_rgb: tuple[float, float, float], *, use_strain_vc: bool = False) -> bpy.types.Material:
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
@@ -265,17 +282,26 @@ def _update_mesh_vertices(obj: bpy.types.Object, V: np.ndarray, *, offset_xyz=(0
     obj.data.update()
 
 
-def render_hero_scene(scene_name: str, cache_npz: Path, out_dir: Path, *, width: int = 1280, height: int = 720, samples: int = 36, frame_stride: int = 1, keyframe_only: bool = False) -> None:
+def render_hero_scene(scene_name: str, cache_npz: Path, out_dir: Path, *, width: int = 1280, height: int = 720, samples: int = 36, frame_stride: int = 1, keyframe_only: bool = False, orbit_deg: float = 0.0) -> None:
     _clear_scene()
     _setup_cycles_optix(width=width, height=height, samples=samples)
     data = np.load(cache_npz)
     frames_dir = out_dir / f"{scene_name}_frames"
     frames_dir.mkdir(parents=True, exist_ok=True)
 
+    def _apply_orbit(cam_obj, base_eye, tgt_xyz, idx: int, total: int) -> None:
+        if keyframe_only or abs(orbit_deg) < 1e-6 or total <= 1:
+            return
+        u = float(idx) / float(total - 1)
+        # Smooth ease-in-out S-curve centered around base view [-orbit_deg/2, +orbit_deg/2]
+        s = 0.5 - 0.5 * math.cos(math.pi * u)
+        _orbit_camera(cam_obj, base_eye, tgt_xyz, (s - 0.5) * orbit_deg)
+
     if scene_name == "hero1":
         # 3-Way side-by-side: Back=DER (Rigid), Mid=3D Tet FEM, Front=Ours C1-Brazier — framed with full head-to-tail clearance!
         _setup_studio_world_and_lights(floor_z=-0.20, target_xyz=(0.11, 0.0, -0.07), scale=1.1)
-        _setup_camera((0.40, -0.44, 0.14), (0.09, 0.0, -0.065), lens_mm=44.0)
+        eye1, tgt1 = (0.40, -0.44, 0.14), (0.09, 0.0, -0.065)
+        cam1 = _setup_camera(eye1, tgt1, lens_mm=44.0)
 
         m_der = _make_latex_material("DERMat", (0.50, 0.56, 0.64))
         m_fem = _make_latex_material("FEM3DMat", (0.12, 0.52, 0.85))
@@ -292,6 +318,7 @@ def render_hero_scene(scene_name: str, cache_npz: Path, out_dir: Path, *, width:
         n_tot = len(data["ours_V"])
         f_list = [44] if keyframe_only else list(range(0, n_tot, frame_stride))
         for out_i, fi in enumerate(f_list):
+            _apply_orbit(cam1, eye1, tgt1, out_i, len(f_list))
             _update_mesh_vertices(obj_d, data["der_V"][fi], offset_xyz=off_d)
             _update_mesh_vertices(obj_f, data["fem_V"][fi], offset_xyz=off_f)
             _update_mesh_vertices(obj_o, data["ours_V"][fi], offset_xyz=off_o, strain_vals=data["ours_ov"][fi], strain_max=0.58)
@@ -300,7 +327,8 @@ def render_hero_scene(scene_name: str, cache_npz: Path, out_dir: Path, *, width:
 
     elif scene_name == "hero2":
         _setup_studio_world_and_lights(floor_z=-0.045, target_xyz=(0.0, 0.0, 0.0), scale=0.6)
-        _setup_camera((0.0, -0.22, 0.18), (0.0, 0.0, 0.0), lens_mm=65.0)
+        eye2, tgt2 = (0.0, -0.22, 0.18), (0.0, 0.0, 0.0)
+        cam2 = _setup_camera(eye2, tgt2, lens_mm=65.0)
         m_a = _make_latex_material("KnotAmber", (0.88, 0.48, 0.08), use_strain_vc=True)
         m_b = _make_latex_material("KnotEmerald", (0.08, 0.62, 0.46), use_strain_vc=True)
         obj_a = _create_mesh_object("KnotTubeA", data["Va"][0], data["Fa"], m_a)
@@ -308,6 +336,7 @@ def render_hero_scene(scene_name: str, cache_npz: Path, out_dir: Path, *, width:
         n_tot = len(data["Va"])
         f_list = [n_tot - 1] if keyframe_only else list(range(0, n_tot, frame_stride))
         for out_i, fi in enumerate(f_list):
+            _apply_orbit(cam2, eye2, tgt2, out_i, len(f_list))
             _update_mesh_vertices(obj_a, data["Va"][fi], strain_vals=data["ova"][fi], strain_max=0.45, base_rgb=(0.88, 0.48, 0.08))
             _update_mesh_vertices(obj_b, data["Vb"][fi], strain_vals=data["ovb"][fi], strain_max=0.45, base_rgb=(0.08, 0.62, 0.46))
             bpy.context.scene.render.filepath = str(out_dir / f"{scene_name}_4k_keyframe.png") if keyframe_only else str(frames_dir / f"frame_{out_i:04d}.png")
@@ -315,7 +344,8 @@ def render_hero_scene(scene_name: str, cache_npz: Path, out_dir: Path, *, width:
 
     elif scene_name == "hero3":
         _setup_studio_world_and_lights(floor_z=-0.11, target_xyz=(0.0, 0.0, 0.028), scale=0.95)
-        _setup_camera((0.34, -0.44, 0.27), (0.0, 0.0, 0.028), lens_mm=46.0)
+        eye3, tgt3 = (0.34, -0.44, 0.27), (0.0, 0.0, 0.028)
+        cam3 = _setup_camera(eye3, tgt3, lens_mm=46.0)
         m_rod = _make_latex_material("DrawstringLatex", (0.90, 0.50, 0.10))
         m_sh = _make_cloth_material("WovenClothPouch")
         obj_r = _create_mesh_object("DrawstringTube", data["rod_V"][0], data["rod_F"], m_rod)
@@ -323,6 +353,7 @@ def render_hero_scene(scene_name: str, cache_npz: Path, out_dir: Path, *, width:
         n_tot = len(data["rod_V"])
         f_list = [n_tot - 1] if keyframe_only else list(range(0, n_tot, frame_stride))
         for out_i, fi in enumerate(f_list):
+            _apply_orbit(cam3, eye3, tgt3, out_i, len(f_list))
             _update_mesh_vertices(obj_r, data["rod_V"][fi])
             _update_mesh_vertices(obj_s, data["shell_V"][fi])
             bpy.context.scene.render.filepath = str(out_dir / f"{scene_name}_4k_keyframe.png") if keyframe_only else str(frames_dir / f"frame_{out_i:04d}.png")
@@ -330,7 +361,8 @@ def render_hero_scene(scene_name: str, cache_npz: Path, out_dir: Path, *, width:
 
     elif scene_name == "hero4":
         _setup_studio_world_and_lights(floor_z=-0.055, target_xyz=(0.036, 0.0, 0.0), scale=0.50)
-        _setup_camera((0.036, -0.195, 0.050), (0.036, 0.0, 0.0), lens_mm=58.0)
+        eye4, tgt4 = (0.036, -0.195, 0.050), (0.036, 0.0, 0.0)
+        cam4 = _setup_camera(eye4, tgt4, lens_mm=58.0)
         m_glass = _make_borosilicate_glass_material("BorosilicateBarb")
         m_lock = _make_latex_material("HoseSelfLock", (0.86, 0.48, 0.08), use_strain_vc=True)
         m_slip = _make_latex_material("HoseZeroMuSlip", (0.30, 0.62, 0.85), use_strain_vc=True)
@@ -345,15 +377,17 @@ def render_hero_scene(scene_name: str, cache_npz: Path, out_dir: Path, *, width:
         n_tot = len(data["lock_V"])
         f_list = [n_tot - 1] if keyframe_only else list(range(0, n_tot, frame_stride))
         for out_i, fi in enumerate(f_list):
+            _apply_orbit(cam4, eye4, tgt4, out_i, len(f_list))
             _update_mesh_vertices(obj_l, data["lock_V"][fi], offset_xyz=off_top, strain_vals=data["lock_hp"][fi], strain_max=0.72, base_rgb=(0.86, 0.48, 0.08))
             _update_mesh_vertices(obj_s, data["slip_V"][fi], offset_xyz=off_bot, strain_vals=data["slip_hp"][fi], strain_max=0.72, base_rgb=(0.30, 0.62, 0.85))
             bpy.context.scene.render.filepath = str(out_dir / f"{scene_name}_4k_keyframe.png") if keyframe_only else str(frames_dir / f"frame_{out_i:04d}.png")
             bpy.ops.render.render(write_still=True)
 
     elif scene_name == "hero5":
-        # Large-Scale 12x12 C1 Woven Cloth + 28-Elem Amber Hollow Drawstring + Heavy Brushed Brass Sphere Payload!
+        # Large-Scale 10x10 C1 Woven Cloth + 28-Elem Amber Hollow Drawstring + Heavy Brushed Brass Sphere Payload!
         _setup_studio_world_and_lights(floor_z=-0.13, target_xyz=(0.0, 0.0, 0.040), scale=1.15)
-        _setup_camera((0.40, -0.50, 0.34), (0.0, 0.0, 0.042), lens_mm=46.0)
+        eye5, tgt5 = (0.40, -0.50, 0.34), (0.0, 0.0, 0.042)
+        cam5 = _setup_camera(eye5, tgt5, lens_mm=46.0)
         m_rod = _make_latex_material("Hero5DrawstringAmber", (0.92, 0.48, 0.08))
         m_sh = _make_cloth_material("Hero5WovenRoyalCloth")
         # Rich royal-indigo / sapphire velvet sheen to contrast gleaming brushed brass sphere!
@@ -373,8 +407,10 @@ def render_hero_scene(scene_name: str, cache_npz: Path, out_dir: Path, *, width:
         obj_b.data.materials.append(m_brass)
 
         n_tot = len(data["rod_V"])
-        f_list = [n_tot - 1] if keyframe_only else list(range(0, n_tot, frame_stride))
+        kf5 = min(32, n_tot - 1) if n_tot >= 64 else (n_tot - 1)
+        f_list = [kf5] if keyframe_only else list(range(0, n_tot, frame_stride))
         for out_i, fi in enumerate(f_list):
+            _apply_orbit(cam5, eye5, tgt5, out_i, len(f_list))
             _update_mesh_vertices(obj_r, data["rod_V"][fi])
             _update_mesh_vertices(obj_s, data["shell_V"][fi])
             obj_b.location = tuple(data["ball_centers"][fi].tolist())
@@ -384,7 +420,8 @@ def render_hero_scene(scene_name: str, cache_npz: Path, out_dir: Path, *, width:
     elif scene_name == "hero6":
         # Full Borosilicate Chemistry Lab Bench: Tilted Liebig Condenser + Dual 3-Olive Glass Barbs + Retort Stand + Braided Cooling Hoses!
         _setup_studio_world_and_lights(floor_z=0.0, target_xyz=(0.0, 0.0, 0.145), scale=1.25)
-        _setup_camera((0.02, -0.60, 0.19), (0.0, 0.0, 0.140), lens_mm=42.0)
+        eye6, tgt6 = (0.02, -0.60, 0.19), (0.0, 0.0, 0.140)
+        cam6 = _setup_camera(eye6, tgt6, lens_mm=42.0)
         m_glass = _make_borosilicate_glass_material("CondenserBorosilicate")
         m_steel = _make_metal_material("RetortStainless", (0.72, 0.75, 0.80), roughness=0.26)
         m_base = _make_metal_material("RetortDarkCastIron", (0.10, 0.12, 0.16), roughness=0.48)
@@ -422,8 +459,10 @@ def render_hero_scene(scene_name: str, cache_npz: Path, out_dir: Path, *, width:
         obj_a = _create_mesh_object("BraidedHoseA", data["Va"][0], data["Fa"], m_a)
         obj_b = _create_mesh_object("BraidedHoseB", data["Vb"][0], data["Fb"], m_b)
         n_tot = len(data["Va"])
-        f_list = [n_tot - 1] if keyframe_only else list(range(0, n_tot, frame_stride))
+        kf6 = min(46, n_tot - 1) if n_tot >= 64 else (n_tot - 1)
+        f_list = [kf6] if keyframe_only else list(range(0, n_tot, frame_stride))
         for out_i, fi in enumerate(f_list):
+            _apply_orbit(cam6, eye6, tgt6, out_i, len(f_list))
             sa = np.maximum(data["ova"][fi], data["hpa"][fi])
             sb = np.maximum(data["ovb"][fi], data["hpb"][fi])
             _update_mesh_vertices(obj_a, data["Va"][fi], strain_vals=sa, strain_max=0.68, base_rgb=(0.88, 0.46, 0.06))
@@ -467,6 +506,7 @@ def main() -> int:
     parser.add_argument("--height", type=int, default=720)
     parser.add_argument("--samples", type=int, default=36)
     parser.add_argument("--stride", type=int, default=1)
+    parser.add_argument("--orbit-deg", type=float, default=0.0)
     parser.add_argument("--keyframe-only", action="store_true")
     args = parser.parse_args(argv)
     args.out_dir.mkdir(parents=True, exist_ok=True)
@@ -479,6 +519,7 @@ def main() -> int:
         samples=args.samples,
         frame_stride=args.stride,
         keyframe_only=args.keyframe_only,
+        orbit_deg=args.orbit_deg,
     )
     return 0
 

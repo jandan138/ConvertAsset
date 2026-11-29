@@ -185,7 +185,7 @@ class SparseUnifiedSceneSolver:
             V_start, _ = self.contact.eval_proxy_mesh_and_jacobian(qc, rigid_V_list=rigid_V_list, compute_jacobian=False)
             lagged_tc, V_prev = self.contact.build_lagged_friction(V_start)
 
-        # Initialize Newton iterate at qc with target Dirichlet boundary conditions applied via safe CCD ramp if needed
+        # Initialize Newton iterate at qc with target Dirichlet boundary conditions applied via safe nonlinear CCD ramp
         q = qc.copy()
         if len(d_idx) > 0:
             q_bc = q.copy()
@@ -194,7 +194,19 @@ class SparseUnifiedSceneSolver:
                 V_bc, _ = self.contact.eval_proxy_mesh_and_jacobian(q_bc, rigid_V_list=rigid_V_list, compute_jacobian=False)
                 assert V_prev is not None
                 toi_bc = self.contact.compute_ccd_max_step(V_prev, V_bc, safety=0.90)
-                q = qc + toi_bc * (q_bc - qc)
+                saved_frames_bc = list(self.contact._rod_frames)
+                eta_bc = toi_bc
+                q = qc.copy()
+                for _ in range(10):
+                    q_try = qc + eta_bc * (q_bc - qc)
+                    self.contact.refresh_frames(q_try)
+                    if not self.contact.has_intersections(q_try, rigid_V_list=rigid_V_list):
+                        q = q_try
+                        break
+                    self.contact._rod_frames = list(saved_frames_bc)
+                    eta_bc *= 0.5
+                else:
+                    self.contact.refresh_frames(q)
             else:
                 q = q_bc
 
@@ -310,7 +322,7 @@ class SparseUnifiedSceneSolver:
                         self.contact.refresh_frames(q_try)
                         if self.contact.has_intersections(q_try, rigid_V_list=rigid_V_list):
                             ccd_ok = False
-                            self.contact._rod_frames = saved_frames
+                        self.contact._rod_frames = saved_frames
                 if ccd_ok and (obj_t <= obj + 1e-4 * eta * slope or abs(obj_t - obj) < 1e-14):
                     q = q_try
                     accepted = True
@@ -321,6 +333,8 @@ class SparseUnifiedSceneSolver:
             obj, res, H, e_c, n_coll, V_now = _eval_scene(q, need_H=True, refresh=True)
             res_norm = float(np.linalg.norm(res[free_idx]))
 
+        if self.contact is not None:
+            self.contact.refresh_frames(q)
         has_int = False if self.contact is None else self.contact.has_intersections(q, rigid_V_list=rigid_V_list)
         return SparseSceneStepResult(
             q_next=q,
