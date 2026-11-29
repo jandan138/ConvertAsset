@@ -118,299 +118,397 @@ def _crop_box(img: np.ndarray, fx0: float, fy0: float, fx1: float, fy1: float) -
     return img[int(fy0 * H) : int(fy1 * H), int(fx0 * W) : int(fx1 * W)]
 
 
+def _add_circular_loupe(
+    ax: plt.Axes,
+    macro_img: np.ndarray,
+    *,
+    loupe_cx: float,
+    loupe_cy: float,
+    loupe_r: float,
+    src_x_frac: float,
+    src_y_frac: float,
+    src_r_frac: float,
+    rim_color: str,
+) -> None:
+    """Draw a publication-grade circular macro loupe with subtle shadow ring & crisp tangent leader lines
+    in axes-fraction coordinates (ax.transAxes)."""
+    # Account for axes aspect ratio so circles stay geometrically round!
+    bbox = ax.get_position()
+    fig = ax.figure
+    fw, fh = fig.get_size_inches()
+    ax_w_in = bbox.width * fw
+    ax_h_in = bbox.height * fh
+    rx_src = src_r_frac
+    ry_src = src_r_frac * (ax_w_in / max(ax_h_in, 1e-6))
+
+    # Small dashed source ring on the main render
+    src_ell = Ellipse(
+        (src_x_frac, src_y_frac),
+        width=2.0 * rx_src,
+        height=2.0 * ry_src,
+        transform=ax.transAxes,
+        facecolor="none",
+        edgecolor=rim_color,
+        linewidth=0.85,
+        linestyle="--",
+        zorder=8,
+    )
+    ax.add_patch(src_ell)
+
+    # Loupe inset square in physical inches -> exact circle!
+    d_in = 2.0 * loupe_r * min(ax_w_in, ax_h_in)
+    lx_frac = d_in / max(ax_w_in, 1e-6)
+    ly_frac = d_in / max(ax_h_in, 1e-6)
+    x0 = loupe_cx - lx_frac / 2.0
+    y0 = loupe_cy - ly_frac / 2.0
+
+    # Compute crisp outer tangent leader lines in physical inch coordinates for exact geometry!
+    sx_in, sy_in = src_x_frac * ax_w_in, src_y_frac * ax_h_in
+    lx_in, ly_in = loupe_cx * ax_w_in, loupe_cy * ax_h_in
+    r1_in = src_r_frac * ax_w_in
+    r2_in = d_in * 0.5
+    vx, vy = lx_in - sx_in, ly_in - sy_in
+    dist = float(np.hypot(vx, vy))
+    if dist > r1_in + r2_in * 0.25:
+        ux, uy = vx / dist, vy / dist
+        px, py = -uy, ux
+        for sgn in (-1.0, +1.0):
+            p1x = (sx_in + sgn * px * r1_in) / ax_w_in
+            p1y = (sy_in + sgn * py * r1_in) / ax_h_in
+            p2x = (lx_in + sgn * px * r2_in * 0.96) / ax_w_in
+            p2y = (ly_in + sgn * py * r2_in * 0.96) / ax_h_in
+            ax.plot([p1x, p2x], [p1y, p2y], transform=ax.transAxes, color=rim_color, lw=0.72, alpha=0.72, zorder=7)
+
+    # Subtle outer halo shadow behind circular loupe
+    halo = Ellipse(
+        (loupe_cx + 0.004, loupe_cy - 0.006),
+        width=lx_frac * 1.03,
+        height=ly_frac * 1.03,
+        transform=ax.transAxes,
+        facecolor="#e2e8f0",
+        edgecolor="none",
+        alpha=0.75,
+        zorder=9,
+    )
+    ax.add_patch(halo)
+
+    # Circularly clipped razor-sharp 4K macro inset
+    ins = ax.inset_axes([x0, y0, lx_frac, ly_frac], zorder=10)
+    im_obj = ins.imshow(macro_img)
+    H, W = macro_img.shape[:2]
+    clip_c = Circle((W / 2.0, H / 2.0), radius=min(W, H) * 0.495, transform=ins.transData)
+    im_obj.set_clip_path(clip_c)
+    ins.set_xlim(0, W)
+    ins.set_ylim(H, 0)
+    ins.axis("off")
+
+    # Crisp rim border drawn right on top of the circular loupe
+    rim = Ellipse(
+        (loupe_cx, loupe_cy),
+        width=lx_frac,
+        height=ly_frac,
+        transform=ax.transAxes,
+        facecolor="none",
+        edgecolor=rim_color,
+        linewidth=1.25,
+        zorder=11,
+    )
+    ax.add_patch(rim)
+
+
 def build_fig1_teaser(scratch: Path, out_dir: Path) -> Path:
-    """Fig. 1: Full 2-Column Seamless Pure-White ACM TOG Teaser with Macro Zoom Insets."""
+    """Fig. 1: Asymmetric Editorial ACM TOG Magazine Teaser (Left Tall Condenser Hero + Right 2x2 Matrix + Circular Macro Loupes)."""
     pl = scratch / "siga_phase9_tog" / "plates_4k"
     m6 = json.loads((scratch / "siga_phase6" / "siga_p6_mega_scenes_summary.json").read_text(encoding="utf-8"))
 
-    # Tight, balanced pure-white 1.18-aspect crops of our 4 flagship Cycles studio plates
-    im_h1 = _crop_center_aspect(pl / "hero1_tog_white_4k.png", 1.18, zoom=1.08, shift_x=-0.04, shift_y=0.04)
-    im_h6 = _crop_center_aspect(pl / "hero6_tog_white_4k.png", 1.18, zoom=1.02, shift_x=0.0, shift_y=-0.01)
-    im_h5 = _crop_center_aspect(pl / "hero5_tog_white_4k.png", 1.18, zoom=1.24, shift_x=-0.01, shift_y=0.02)
-    im_cf = _crop_center_aspect(pl / "coltraro_fold_tog_white_4k.png", 1.78, zoom=1.00, shift_x=0.0, shift_y=0.05)
+    # (a) Tall left Hero: Full borosilicate condenser bench + native 4K macro barb loupe!
+    im_h6 = _crop_center_aspect(pl / "hero6_tog_white_4k.png", 0.94, zoom=1.00, shift_x=0.0, shift_y=-0.005)
+    im_h6_mac = np.asarray(Image.open(pl / "hero6_barb_macro_tog_white_4k.png").convert("RGB"))
 
-    # Pad Coltraro wider 3-cloth panoramic plate cleanly onto pure #FFFFFF at 1.18 aspect so all 3 cloths remain unclipped!
-    ch, cw = im_cf.shape[:2]
-    tgt_h = int(round(cw / 1.18))
-    pad_top = int(round((tgt_h - ch) * 0.44))
-    pad_bot = tgt_h - ch - pad_top
-    im_cf_pad = np.full((tgt_h, cw, 3), 255, dtype=np.uint8)
-    im_cf_pad[pad_top : pad_top + ch, :] = im_cf
+    # (b) Top-left of right 2x2: 3-Way Brazier Kinking + native 4K macro kink loupe!
+    im_h1 = _crop_center_aspect(pl / "hero1_tog_white_4k.png", 1.72, zoom=1.04, shift_x=-0.02, shift_y=0.03)
+    im_h1_mac = np.asarray(Image.open(pl / "hero1_kink_macro_tog_white_4k.png").convert("RGB"))
+
+    # (c) Top-right of right 2x2: Upgraded Hero 5 Plush Velvet Pouch with 12 Brushed-Brass Grommets!
+    im_h5 = _crop_center_aspect(pl / "hero5_tog_white_4k.png", 1.72, zoom=1.18, shift_x=0.0, shift_y=0.02)
+
+    # (d) Bottom-left of right 2x2: PhysTwin Real 3-Camera RGB-D (single_lift_cloth_1 crisp human-hand frame)
+    p7_vid = scratch / "siga_phase7" / "phystwin_real_rgb_overlay.mp4"
+    cap = cv2.VideoCapture(str(p7_vid))
+    cap.set(cv2.CAP_PROP_POS_FRAMES, 204)
+    ok, bgr = cap.read()
+    cap.release()
+    pt_rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+    Hp, Wp = pt_rgb.shape[:2]
+    im_pt = pt_rgb[int(0.175 * Hp) : int(0.835 * Hp), int(0.02 * Wp) : int(0.98 * Wp)]
+    # Pad very gently on top/bottom pure white to match exact 1.78 display box cleanly
+    ch_p, cw_p = im_pt.shape[:2]
+    tgt_hp = int(round(cw_p / 1.82))
+    im_pt_fit = np.full((max(ch_p, tgt_hp), cw_p, 3), 255, dtype=np.uint8)
+    y0_p = (im_pt_fit.shape[0] - ch_p) // 2
+    im_pt_fit[y0_p : y0_p + ch_p, :] = im_pt
+
+    # (e) Bottom-right of right 2x2: Tight-cropped 4K Coltraro 90-deg Tabletop Fold (ALL 15 brass pins unclipped, fills >70% height!)
+    cf_raw = np.asarray(Image.open(pl / "coltraro_fold_tog_white_4k.png").convert("RGB"))
+    im_cf = _crop_box(cf_raw, 0.03, 0.24, 0.99, 0.80)
 
     h6_dofs = m6["hero6"]["total_dofs"]
     h6_hoop = m6["hero6"]["peak_hoop_expansion_pct"]
     h6_clr = m6["hero6"]["min_bore_clearance_mm"]
 
-    fig, axes = plt.subplots(1, 4, figsize=(13.6, 3.35), facecolor="#ffffff")
-    panels = [
-        (im_h1, "(a) Brazier Kinking (250 vs. 5,328 DOFs)\n" r"$2.59\%\; M_{\mathrm{crit}}$ error vs. $+102.8\%$ DER"),
-        (im_h6, f"(b) Dual-Barb Lab Bench ({h6_dofs} DOFs)\n" + rf"$+{h6_hoop:.0f}\%$ hoop, $+{h6_clr:.3f}\,$mm clear, 0 hits"),
-        (im_h5, "(c) 1D–2D Linen Pouch & Payload (1,742 DOFs)\n" r"Tight-Inclusion IPC, $+2.44\,$mm clear, 0 hits"),
-        (im_cf_pad, "(d) Real 120 Hz MoCap " r"$90^\circ$" " Table Fold\n" r"$-23.9\%$ RMSE vs. full-Hessian $C^0$ (4 fabrics)"),
-    ]
+    fig = plt.figure(figsize=(13.6, 4.55), facecolor="#ffffff")
 
-    for idx, (ax, (im, cap)) in enumerate(zip(axes, panels)):
-        ax.imshow(im)
-        ax.set_xticks([]); ax.set_yticks([])
-        # Pure ACM TOG seamless look: ZERO heavy rectangular box frames around white renders!
-        for sp in ax.spines.values():
-            sp.set_visible(False)
-        ax.set_xlabel(cap, fontsize=8.2, color=C_DARK, labelpad=4)
+    # ── (a) Left Full-Height Editorial Hero: Borosilicate Condenser Bench ──
+    ax_a = fig.add_axes([0.005, 0.115, 0.340, 0.870])
+    ax_a.imshow(im_h6)
+    ax_a.set_xticks([]); ax_a.set_yticks([])
+    for sp in ax_a.spines.values():
+        sp.set_visible(False)
+    # Sleek circular 4K macro loupe in open lower-left white studio space pointing straight to left 3-olive barb!
+    _add_circular_loupe(
+        ax_a, im_h6_mac,
+        loupe_cx=0.195, loupe_cy=0.355, loupe_r=0.165,
+        src_x_frac=0.305, src_y_frac=0.775, src_r_frac=0.072,
+        rim_color=C_BASE,
+    )
+    ax_a.text(0.195, 0.168, "3-Olive Barb Lock", transform=ax_a.transAxes,
+              ha="center", va="top", fontsize=6.9, color=C_BASE, fontweight="bold")
 
-        # Panel (a): Subtle inset zoom on Brazier flattened kink apex + minimal inline legend tags
-        if idx == 0:
-            ax.text(0.11, 0.94, r"Ours $C^1$", transform=ax.transAxes, fontsize=7.2, color=C_AMBER, fontweight="bold")
-            ax.text(0.36, 0.94, "3D FEM", transform=ax.transAxes, fontsize=7.2, color=C_FEM)
-            ax.text(0.61, 0.94, "DER", transform=ax.transAxes, fontsize=7.2, color=C_MUTED)
-            # Clean macro inset of upper kink dimple
-            ins = ax.inset_axes([0.62, 0.06, 0.35, 0.35])
-            ins.imshow(_crop_box(im, 0.08, 0.16, 0.34, 0.42))
-            ins.set_xticks([]); ins.set_yticks([])
-            for sp in ins.spines.values():
-                sp.set_edgecolor(C_AMBER); sp.set_linewidth(0.85)
-            rect = Rectangle((0.08 * im.shape[1], 0.16 * im.shape[0]), 0.26 * im.shape[1], 0.26 * im.shape[0],
-                             fill=False, edgecolor=C_AMBER, lw=0.75, ls="--")
-            ax.add_patch(rect)
+    # Minimalist horizontal cross-section strain colorbar tucked cleanly in open white zone right of the green hose!
+    ax_cb = fig.add_axes([0.236, 0.255, 0.104, 0.017])
+    grad = np.linspace(0, 1, 256)[None, :]
+    c_lo = np.array([216, 146, 98]) / 255.0
+    c_hi = np.array([186, 42, 34]) / 255.0
+    ramp = (1.0 - grad[:, :, None]) * c_lo + grad[:, :, None] * c_hi
+    ax_cb.imshow(ramp, aspect="auto")
+    ax_cb.set_xticks([]); ax_cb.set_yticks([])
+    for sp in ax_cb.spines.values():
+        sp.set_edgecolor("#cbd5e1"); sp.set_linewidth(0.6)
+    ax_cb.text(0.0, -0.55, "0%", transform=ax_cb.transAxes, ha="left", va="top", fontsize=6.4, color=C_MUTED)
+    ax_cb.text(0.5, 1.35, "Wall Strain", transform=ax_cb.transAxes, ha="center", va="bottom", fontsize=6.5, color=C_DARK)
+    ax_cb.text(1.0, -0.55, "68%", transform=ax_cb.transAxes, ha="right", va="top", fontsize=6.4, color=C_BASE)
 
-        # Panel (b): Subtle macro inset of the 3-olive borosilicate glass barb hoop bulge (placed over clean lower-left white space!)
-        elif idx == 1:
-            ins = ax.inset_axes([0.02, 0.04, 0.34, 0.34])
-            ins.imshow(_crop_box(im, 0.28, 0.14, 0.48, 0.34))
-            ins.set_xticks([]); ins.set_yticks([])
-            for sp in ins.spines.values():
-                sp.set_edgecolor(C_BASE); sp.set_linewidth(0.85)
-            rect = Rectangle((0.28 * im.shape[1], 0.14 * im.shape[0]), 0.20 * im.shape[1], 0.20 * im.shape[0],
-                             fill=False, edgecolor=C_BASE, lw=0.75, ls="--")
-            ax.add_patch(rect)
+    ax_a.set_xlabel(
+        f"(a) Borosilicate Condenser Bench ({h6_dofs} DOFs)\n"
+        + rf"$+{h6_hoop:.1f}\%$ barb hoop, $+{h6_clr:.3f}\,$mm clear, 0 hits",
+        fontsize=8.2, color=C_DARK, labelpad=6,
+    )
 
-        # Panel (d): Crisp minimal serif labels directly floating over the 3 Coltraro cloths on pure white!
-        elif idx == 3:
-            ax.text(0.18, 0.77, "Real MoCap\n(GT)", transform=ax.transAxes, ha="center", va="bottom", fontsize=7.1, color=C_FEM, fontweight="bold")
-            ax.text(0.50, 0.77, r"Grinspun $C^0$" "\n(105.6 mm)", transform=ax.transAxes, ha="center", va="bottom", fontsize=7.1, color=C_BASE, fontweight="bold")
-            ax.text(0.83, 0.77, r"Ours $C^1$" "\n(57.7 mm)", transform=ax.transAxes, ha="center", va="bottom", fontsize=7.1, color=C_OURS, fontweight="bold")
+    # ── (b) Top-Left of Right 2x2: 3-Way Brazier Kinking + Circular Kink Macro Loupe ──
+    ax_b = fig.add_axes([0.365, 0.565, 0.305, 0.420])
+    ax_b.imshow(im_h1)
+    ax_b.set_xticks([]); ax_b.set_yticks([])
+    for sp in ax_b.spines.values():
+        sp.set_visible(False)
+    ax_b.text(0.24, 0.94, r"Ours $C^1$", transform=ax_b.transAxes, fontsize=7.2, color=C_AMBER, fontweight="bold")
+    ax_b.text(0.45, 0.94, "3D FEM", transform=ax_b.transAxes, fontsize=7.2, color=C_FEM)
+    ax_b.text(0.62, 0.94, "DER", transform=ax_b.transAxes, fontsize=7.2, color=C_MUTED)
+    _add_circular_loupe(
+        ax_b, im_h1_mac,
+        loupe_cx=0.170, loupe_cy=0.330, loupe_r=0.220,
+        src_x_frac=0.310, src_y_frac=0.740, src_r_frac=0.068,
+        rim_color=C_AMBER,
+    )
+    ax_b.set_xlabel(
+        "(b) Brazier Kinking (250 vs. 5,328 DOFs) · " r"$2.59\%\; M_{\mathrm{crit}}$ error",
+        fontsize=8.0, color=C_DARK, labelpad=3,
+    )
 
-    fig.subplots_adjust(left=0.005, right=0.995, top=0.98, bottom=0.17, wspace=0.05)
+    # ── (c) Top-Right of Right 2x2: Upgraded Plush Hero 5 Linen Pouch + 12 Brass Grommets ──
+    ax_c = fig.add_axes([0.690, 0.565, 0.305, 0.420])
+    ax_c.imshow(im_h5)
+    ax_c.set_xticks([]); ax_c.set_yticks([])
+    for sp in ax_c.spines.values():
+        sp.set_visible(False)
+    ax_c.set_xlabel(
+        r"(c) $10\times 10\; C^1$ Linen Pouch & Brass Sphere (1,742 DOFs) · $+2.44\,$mm clear",
+        fontsize=8.0, color=C_DARK, labelpad=3,
+    )
 
-    # Ultra-subtle vertical hairline separators between the 4 white-studio plates
-    for pos_x in (0.250, 0.500, 0.750):
-        fig.add_artist(plt.Line2D([pos_x, pos_x], [0.22, 0.94], transform=fig.transFigure, color="#e2e8f0", lw=0.75))
+    # ── (d) Bottom-Left of Right 2x2: PhysTwin Real 3-Camera RGB-D ──
+    ax_d = fig.add_axes([0.365, 0.115, 0.305, 0.365])
+    ax_d.imshow(im_pt_fit)
+    ax_d.set_xticks([]); ax_d.set_yticks([])
+    for sp in ax_d.spines.values():
+        sp.set_visible(False)
+    ax_d.text(0.25, 0.96, "PhysTwin (16,470 DOFs)", transform=ax_d.transAxes, ha="center", va="top", fontsize=7.2, color=C_FEM, fontweight="bold")
+    ax_d.text(0.75, 0.96, r"Ours $C^1$ (588 DOFs · 28× fewer)", transform=ax_d.transAxes, ha="center", va="top", fontsize=7.2, color=C_OURS, fontweight="bold")
+    ax_d.set_xlabel(
+        "(d) Real PhysTwin RGB-D (24–38× fewer DOFs) · Beats official Chamfer",
+        fontsize=8.0, color=C_DARK, labelpad=4,
+    )
+
+    # ── (e) Bottom-Right of Right 2x2: Tight Close-Up Coltraro 120 Hz MoCap 90-deg Fold ──
+    ax_e = fig.add_axes([0.690, 0.115, 0.305, 0.365])
+    ax_e.imshow(im_cf)
+    ax_e.set_xticks([]); ax_e.set_yticks([])
+    for sp in ax_e.spines.values():
+        sp.set_visible(False)
+    ax_e.text(0.18, 0.96, "Real MoCap (GT)", transform=ax_e.transAxes, ha="center", va="top", fontsize=7.1, color=C_FEM, fontweight="bold")
+    ax_e.text(0.50, 0.96, r"$C^0$ (105.6 mm)", transform=ax_e.transAxes, ha="center", va="top", fontsize=7.1, color=C_BASE, fontweight="bold")
+    ax_e.text(0.83, 0.96, r"Ours $C^1$ (57.7 mm)", transform=ax_e.transAxes, ha="center", va="top", fontsize=7.1, color=C_OURS, fontweight="bold")
+    ax_e.set_xlabel(
+        r"(e) Real 120 Hz MoCap $90^\circ$ Table Fold · $-23.9\%$ RMSE vs. $C^0$",
+        fontsize=8.0, color=C_DARK, labelpad=4,
+    )
+
+    # Ultra-subtle museum hairline dividers separating Left Hero & Right 2x2 grid (ZERO heavy boxes!)
+    fig.add_artist(plt.Line2D([0.354, 0.354], [0.06, 0.97], transform=fig.transFigure, color="#e2e8f0", lw=0.85))
+    fig.add_artist(plt.Line2D([0.680, 0.680], [0.06, 0.97], transform=fig.transFigure, color="#e2e8f0", lw=0.70))
+    fig.add_artist(plt.Line2D([0.365, 0.992], [0.515, 0.515], transform=fig.transFigure, color="#e2e8f0", lw=0.70))
 
     return _save_fig(fig, out_dir, "fig1_teaser")
 
 
 def build_fig2_pipeline_overview(scratch: Path, out_dir: Path) -> Path:
-    """Fig. 2: Authentic Visual-First ACM TOG Method Schematic (Geometric Drawings + White-Studio Miniatures)."""
+    """Fig. 2: Frameless Pure-White 3D-Render-Backed ACM TOG Method Overview (ZERO gray SaaS cards or 2D wireframe sketches!)."""
     pl = scratch / "siga_phase9_tog" / "plates_4k"
-    fig = plt.figure(figsize=(13.4, 4.35), facecolor="#ffffff")
-    ax = fig.add_axes([0.0, 0.0, 1.0, 1.0])
-    ax.set_xlim(0, 100)
-    ax.set_ylim(-3.5, 33.0)
+    f2 = scratch / "siga_phase9_tog" / "fig2_3d"
+
+    im_1a = np.asarray(Image.open(f2 / "fig2_1a_tube_modes_white.png").convert("RGB"))
+    im_1b = np.asarray(Image.open(f2 / "fig2_1b_shell_patch_white.png").convert("RGB"))
+    im_2 = np.asarray(Image.open(f2 / "fig2_2_barb_cutaway_white.png").convert("RGB"))
+    im_3 = np.asarray(Image.open(f2 / "fig2_3_aniso_3dgs_white.png").convert("RGB"))
+    im_t1 = _crop_center_aspect(pl / "hero6_tog_white_4k.png", 1.28, zoom=1.02)
+    cf_raw = np.asarray(Image.open(pl / "coltraro_fold_tog_white_4k.png").convert("RGB"))
+    im_t2 = _crop_box(cf_raw, 0.03, 0.25, 0.99, 0.80)
+
+    # Tight clean white crops of the 4 Blender 3D concept illustrations
+    im_1a = _crop_box(im_1a, 0.08, 0.14, 0.92, 0.88)
+    im_1b = _crop_box(im_1b, 0.12, 0.24, 0.88, 0.95)
+    im_2 = _crop_box(im_2, 0.03, 0.14, 0.99, 0.84)
+    im_3 = _crop_box(im_3, 0.00, 0.06, 1.00, 0.88)
+
+    fig = plt.figure(figsize=(13.6, 4.70), facecolor="#ffffff")
+
+    # Place ALL 3D render image axes FIRST (zorder=1) so top transparent annotation layer sits 100% ON TOP!
+    ax_1a = fig.add_axes([0.012, 0.625, 0.238, 0.235], zorder=1)
+    ax_1a.imshow(im_1a); ax_1a.axis("off")
+
+    ax_1b = fig.add_axes([0.018, 0.165, 0.228, 0.300], zorder=1)
+    ax_1b.imshow(im_1b); ax_1b.axis("off")
+
+    ax_2 = fig.add_axes([0.280, 0.562, 0.238, 0.295], zorder=1)
+    ax_2.imshow(im_2); ax_2.axis("off")
+
+    ax_3 = fig.add_axes([0.544, 0.575, 0.240, 0.280], zorder=1)
+    ax_3.imshow(im_3); ax_3.axis("off")
+
+    ax_t1 = fig.add_axes([0.810, 0.545, 0.176, 0.350], zorder=1)
+    ax_t1.imshow(im_t1); ax_t1.axis("off")
+
+    ax_t2 = fig.add_axes([0.808, 0.175, 0.180, 0.295], zorder=1)
+    ax_t2.imshow(im_t2); ax_t2.axis("off")
+
+    # Transparent TOP annotation canvas (zorder=20) — guarantees ZERO labels or callout arrows are ever occluded!
+    ax = fig.add_axes([0.0, 0.0, 1.0, 1.0], zorder=20)
+    ax.patch.set_alpha(0.0)
+    ax.set_xlim(0.0, 1.0)
+    ax.set_ylim(0.0, 1.0)
     ax.axis("off")
 
-    # Subtle column section headers & ultra-light paper-tint zone dividers (ZERO heavy PPT boxes!)
-    zones = [
-        (0.8, 25.0, "1. Unified " r"$C^1$" "-Hermite Kinematics"),
-        (27.8, 22.8, "2. Nonlinear Proxy Pullback & IPC"),
-        (53.4, 24.0, "3. Anisotropic " r"$C^1$" "-3DGS & Adjoint"),
-        (80.2, 19.0, "4. Real & Sim Twins"),
+    # 4 airy pure-white editorial stage headers (ZERO gray rounded cards, ZERO nested boxes!)
+    headers = [
+        (0.130, r"1. Unified $C^1$-Hermite Kinematics"),
+        (0.398, "2. Nonlinear Proxy Pullback & IPC"),
+        (0.665, r"3. Anisotropic $C^1$-3DGS & Adjoint"),
+        (0.896, "4. Verified Twins"),
     ]
-    for zx, zw, zt in zones:
-        bg = patches.FancyBboxPatch(
-            (zx, 1.8), zw, 28.6,
-            boxstyle="round,pad=0.2,rounding_size=0.8",
-            facecolor="#f8fafc", edgecolor="#e2e8f0", linewidth=0.8, zorder=0,
-        )
-        ax.add_patch(bg)
-        ax.text(zx + zw / 2.0, 31.3, zt, ha="center", va="bottom", fontsize=9.0, fontweight="bold", color=C_DARK)
+    for hx, ht in headers:
+        ax.text(hx, 0.972, ht, ha="center", va="top", fontsize=9.3, fontweight="bold", color=C_DARK)
 
-    # ── ZONE 1A (Top): 1D Cosserat-Brazier Hollow Tube Cross-Section Visual Schematic ──
-    ax.text(13.3, 28.8, r"1D Hollow Rod: $\mathbf{q}_{1\mathrm{D}} = (\mathbf{x}, \mathbf{t}, \theta, \alpha_0, \alpha_2, \beta_2)$",
-            ha="center", va="top", fontsize=7.7, color=C_OURS, fontweight="bold")
-    # Draw 3 miniature geometric cross-sections left-to-right: Circular -> Hoop alpha_0 -> Brazier Oval (alpha_2, beta_2)
-    th = np.linspace(0, 2 * np.pi, 120)
-    r_base = 2.05
-    # (i) Rest circular tube
-    cx1, cy1 = 4.5, 22.8
-    ax.plot(cx1 + r_base * np.cos(th), cy1 + r_base * np.sin(th), color=C_MUTED, lw=1.4)
-    ax.plot(cx1 + 0.65 * r_base * np.cos(th), cy1 + 0.65 * r_base * np.sin(th), color=C_MUTED, lw=0.8, ls=":")
-    ax.text(cx1, 19.4, "Rest\n" r"($r_0$)", ha="center", va="top", fontsize=6.8, color=C_MUTED)
+    # Subtle full-height vertical hairlines separating the 4 frameless columns
+    for vx in (0.266, 0.531, 0.795):
+        ax.plot([vx, vx], [0.105, 0.945], color="#e2e8f0", lw=0.80)
 
-    # (ii) Radial hoop expansion alpha_0 > 0 (Barb locking)
-    cx2, cy2 = 13.0, 22.8
-    ax.plot(cx2 + r_base * np.cos(th), cy2 + r_base * np.sin(th), color="#94a3b8", lw=0.9, ls="--")
-    r_hoop = r_base * 1.32
-    ax.fill(cx2 + r_hoop * np.cos(th), cy2 + r_hoop * np.sin(th), color="#fef2f2", alpha=0.85)
-    ax.plot(cx2 + r_hoop * np.cos(th), cy2 + r_hoop * np.sin(th), color=C_BASE, lw=1.6)
-    ax.plot(cx2 + 0.72 * r_hoop * np.cos(th), cy2 + 0.72 * r_hoop * np.sin(th), color=C_BASE, lw=0.9, alpha=0.7)
-    for ang in (0, np.pi / 2, np.pi, 3 * np.pi / 2):
-        ax.annotate("", xy=(cx2 + 1.28 * r_base * np.cos(ang), cy2 + 1.28 * r_base * np.sin(ang)),
-                    xytext=(cx2 + 0.85 * r_base * np.cos(ang), cy2 + 0.85 * r_base * np.sin(ang)),
-                    arrowprops=dict(arrowstyle="->", color=C_BASE, lw=0.9, mutation_scale=6))
-    ax.text(cx2, 19.4, "Hoop Stretch\n" r"($\alpha_0 > 0$)", ha="center", va="top", fontsize=6.8, color=C_BASE)
-
-    # (iii) Brazier elliptical ovalization (alpha_2, beta_2)
-    cx3, cy3 = 21.6, 22.8
-    ax.plot(cx3 + r_base * np.cos(th), cy3 + r_base * np.sin(th), color="#94a3b8", lw=0.9, ls="--")
-    a_ov, b_ov = r_base * 1.42, r_base * 0.56
-    ax.fill(cx3 + a_ov * np.cos(th), cy3 + b_ov * np.sin(th), color="#ecfdf5", alpha=0.9)
-    ax.plot(cx3 + a_ov * np.cos(th), cy3 + b_ov * np.sin(th), color=C_OURS, lw=1.6)
-    ax.annotate("", xy=(cx3, cy3 + b_ov + 0.15), xytext=(cx3, cy3 + 2.35),
-                arrowprops=dict(arrowstyle="->", color=C_OURS, lw=1.0, mutation_scale=7))
-    ax.annotate("", xy=(cx3, cy3 - b_ov - 0.15), xytext=(cx3, cy3 - 2.35),
-                arrowprops=dict(arrowstyle="->", color=C_OURS, lw=1.0, mutation_scale=7))
-    ax.text(cx3, 19.4, "Brazier Kink\n" r"($\alpha_2, \beta_2$)", ha="center", va="top", fontsize=6.8, color=C_OURS)
-
-    # Thin divider between 1A and 1B
-    ax.plot([2.2, 24.4], [15.4, 15.4], color="#e2e8f0", lw=0.8)
-
-    # ── ZONE 1B (Bottom): 2D Bicubic C^1 Kirchhoff-Love Patch Schematic ──
-    ax.text(13.3, 14.3, r"2D Thin Shell: $C^1$ BFS Patch & Tension-Field $E_+$",
-            ha="center", va="top", fontsize=7.7, color=C_FEM, fontweight="bold")
-    # Curved parametric 2D surface patch with isoparametric lines + corner tangent arrows!
-    u_g = np.linspace(0, 1, 28)
-    v_g = np.linspace(0, 1, 28)
-    def _patch_xy(u, v):
-        px = 4.8 + 14.5 * u + 2.6 * v - 0.8 * np.sin(np.pi * u) * v
-        py = 4.4 + 1.2 * np.sin(np.pi * u) + 6.4 * v + 1.15 * np.sin(np.pi * v) * np.sin(np.pi * u)
-        return px, py
-
-    for vv in np.linspace(0, 1, 5):
-        px, py = _patch_xy(u_g, np.full_like(u_g, vv))
-        ax.plot(px, py, color=C_FEM, lw=1.1 if vv in (0.0, 1.0) else 0.55, alpha=0.9 if vv in (0.0, 1.0) else 0.55)
-    for uu in np.linspace(0, 1, 5):
-        px, py = _patch_xy(np.full_like(v_g, uu), v_g)
-        ax.plot(px, py, color=C_FEM, lw=1.1 if uu in (0.0, 1.0) else 0.55, alpha=0.9 if uu in (0.0, 1.0) else 0.55)
-    # 4 Hermite corner nodes + tangent vectors (x_u, x_v, x_uv)
-    for (uu, vv) in [(0, 0), (1, 0), (0, 1), (1, 1)]:
-        nx, ny = _patch_xy(uu, vv)
-        ax.scatter([nx], [ny], s=22, color=C_FEM, zorder=5)
-    # Highlight tangents on bottom-left corner
-    n0x, n0y = _patch_xy(0, 0)
-    ax.annotate("", xy=(n0x + 4.3, n0y + 1.2), xytext=(n0x, n0y), arrowprops=dict(arrowstyle="-|>", color=C_AMBER, lw=1.2, mutation_scale=8))
-    ax.annotate("", xy=(n0x + 1.1, n0y + 3.2), xytext=(n0x, n0y), arrowprops=dict(arrowstyle="-|>", color=C_OURS, lw=1.2, mutation_scale=8))
-    ax.text(n0x + 4.6, n0y + 0.5, r"$\mathbf{x}_u$", fontsize=7.6, color=C_AMBER, fontweight="bold")
-    ax.text(n0x - 1.4, n0y + 2.8, r"$\mathbf{x}_v$", fontsize=7.6, color=C_OURS, fontweight="bold")
-    ax.text(13.3, 2.7, r"12 DOFs/node $(\mathbf{x},\mathbf{x}_u,\mathbf{x}_v,\mathbf{x}_{uv})$ · Warp CUDA",
-            ha="center", va="bottom", fontsize=6.9, color=C_MUTED)
-
-    # ── ZONE 2: Nonlinear Proxy Map V = W(q) & Monolithic Tight-Inclusion IPC ──
-    # Top visual: Curved hollow tube proxy surface approaching a rigid 3-olive glass barb with barrier distance d > 0!
-    ax.text(39.2, 28.8, r"Proxy Map $\mathbf{V} = \mathbf{W}(\mathbf{q})$ & Inner-Bore Barrier",
-            ha="center", va="top", fontsize=7.6, color=C_AMBER, fontweight="bold")
-    # Glass barb profile (3 smooth olives, steel-blue translucent silhouette)
-    xb = np.linspace(29.8, 43.2, 120)
-    rb = 1.35 + 0.52 * np.exp(-((xb - 32.5) / 0.85) ** 2) + 0.52 * np.exp(-((xb - 36.2) / 0.85) ** 2) + 0.52 * np.exp(-((xb - 39.9) / 0.85) ** 2)
-    rb = np.where(xb > 41.2, rb * np.clip(1.0 - 0.35 * (xb - 41.2), 0.45, 1.0), rb)
-    yb0 = 21.8
-    ax.fill_between(xb, yb0 - rb, yb0 + rb, color="#e2e8f0", alpha=0.85, zorder=1)
-    ax.plot(xb, yb0 + rb, color="#475569", lw=1.1, zorder=2)
-    ax.plot(xb, yb0 - rb, color="#475569", lw=1.1, zorder=2)
-    # Expanded hollow silicone hose wall wrapping cleanly around barb with positive gap d > 0!
-    xh = np.linspace(31.2, 48.6, 120)
-    rh_in = np.interp(xh, xb, rb, right=1.22) + 0.48
-    rh_in = np.where(xh > 42.2, 1.45 + 0.45 * np.exp(-((xh - 42.2) / 1.4) ** 2), rh_in)
-    rh_out = rh_in + 0.72
-    ax.fill_between(xh, yb0 + rh_in, yb0 + rh_out, color="#fed7aa", alpha=0.85, zorder=3)
-    ax.fill_between(xh, yb0 - rh_out, yb0 - rh_in, color="#fed7aa", alpha=0.85, zorder=3)
-    ax.plot(xh, yb0 + rh_out, color=C_AMBER, lw=1.2, zorder=4)
-    ax.plot(xh, yb0 + rh_in, color=C_BASE, lw=1.0, ls="--", zorder=4)
-    ax.plot(xh, yb0 - rh_out, color=C_AMBER, lw=1.2, zorder=4)
-    ax.plot(xh, yb0 - rh_in, color=C_BASE, lw=1.0, ls="--", zorder=4)
-    # Clearance indicator arrow
-    ax.annotate("", xy=(36.2, yb0 + 1.87), xytext=(36.2, yb0 + 2.38),
-                arrowprops=dict(arrowstyle="<->", color=C_OURS, lw=1.1, mutation_scale=6))
-    ax.text(36.2, yb0 + 3.65, r"$d(\mathbf{V}) > 0$ (CCD + IPC)", ha="center", va="bottom", fontsize=7.0, color=C_OURS, fontweight="bold")
-    ax.text(39.2, 17.6, "Borosilicate Barb + Expanded Hose Proxy", ha="center", va="top", fontsize=6.7, color=C_MUTED)
-
-    # Bottom visual: Monolithic Newton-IPC Pullback Formula Card (crisp math, ZERO bullet wall!)
-    eq_box = patches.FancyBboxPatch((29.2, 3.4), 20.0, 11.6, boxstyle="round,pad=0.25,rounding_size=0.6",
-                                    facecolor="#ffffff", edgecolor="#cbd5e1", linewidth=0.9)
-    ax.add_patch(eq_box)
-    ax.text(39.2, 13.7, "Monolithic Sparse Newton-IPC", ha="center", va="top", fontsize=7.7, fontweight="bold", color=C_DARK)
-    ax.text(39.2, 10.6, r"$\mathbf{H} = \mathbf{H}_{\mathrm{int}} + \mathbf{J}_W^\top \mathbf{H}_{\mathrm{IPC}} \mathbf{J}_W$",
-            ha="center", va="center", fontsize=8.5, color=C_DARK)
-    ax.text(39.2, 7.2, r"$\mathbf{J}_W = \partial \mathbf{W}(\mathbf{q}) / \partial \mathbf{q}$",
-            ha="center", va="center", fontsize=7.6, color=C_AMBER)
-    ax.text(39.2, 4.4, "Tight-Inclusion CCD · Armijo Descent",
-            ha="center", va="bottom", fontsize=6.9, color=C_MUTED)
-
-    # ── ZONE 3: Anisotropic C^1-3DGS (Top) & Implicit Adjoint SysID (Bottom) ──
-    ax.text(65.4, 28.8, r"Anisotropic $C^1$-3DGS: $\boldsymbol{\Sigma}_k = \mathbf{F}_k \boldsymbol{\Sigma}_0 \mathbf{F}_k^\top$",
+    # ── COLUMN 1: 3D Hollow Tube Modes (Top) + 3D Curved C^1 BFS Shell Patch (Bottom) ──
+    ax.text(0.130, 0.902, r"1D Hollow Rod: $\mathbf{q}_{1\mathrm{D}}=(\mathbf{x},\mathbf{t},\theta,\alpha_0,\alpha_2,\beta_2)$",
             ha="center", va="top", fontsize=7.6, color=C_OURS, fontweight="bold")
-    # Curved Brazier-bent tube arc with tangent-aligned emerald anisotropic Gaussians vs bulging crimson isotropic circles!
-    s_arc = np.linspace(-0.95, 0.95, 80)
-    xa = 65.4 + 8.6 * s_arc
-    ya = 21.0 + 3.6 * np.cos(1.35 * s_arc)
-    ax.plot(xa, ya, color="#94a3b8", lw=0.9, ls=":")
-    ax.plot(xa, ya + 1.15, color=C_DARK, lw=1.1)
-    ax.plot(xa, ya - 1.15, color=C_DARK, lw=1.1)
-    # 5 Anisotropic tangent-stretched ellipses along upper wall vs 2 bulging isotropic circles
-    for sv in (-0.62, -0.31, 0.0, 0.31, 0.62):
-        px = 65.4 + 8.6 * sv
-        py = 21.0 + 3.6 * np.cos(1.35 * sv) + 1.05
-        dy_dx = (-3.6 * 1.35 * np.sin(1.35 * sv)) / 8.6
-        ang_deg = float(np.degrees(np.arctan(dy_dx)))
-        ell = Ellipse((px, py), width=2.85, height=0.82, angle=ang_deg,
-                      facecolor=C_OURS_LT, edgecolor=C_OURS, lw=1.0, alpha=0.85, zorder=4)
-        ax.add_patch(ell)
-    # Bulging isotropic splat comparison at apex (dashed crimson circle)
-    circ_iso = Circle((65.4, 21.0 + 3.6 + 1.05), radius=1.28, facecolor="none", edgecolor=C_BASE, lw=1.0, ls="--", zorder=5)
-    ax.add_patch(circ_iso)
-    ax.text(59.6, 17.5, r"Anisotropic $\mathbf{F}_k$", fontsize=7.0, color=C_OURS, fontweight="bold", ha="center")
-    ax.text(71.5, 17.5, "Isotropic (bloat)", fontsize=7.0, color=C_BASE, ha="center")
+    ax.text(0.050, 0.610, "Rest\n" r"($r_0$)", ha="center", va="top", fontsize=6.9, color=C_MUTED)
+    ax.text(0.130, 0.610, "Hoop Stretch\n" r"($\alpha_0 > 0$)", ha="center", va="top", fontsize=6.9, color=C_BASE, fontweight="bold")
+    ax.text(0.214, 0.610, "Brazier Kink\n" r"($\alpha_2, \beta_2$)", ha="center", va="top", fontsize=6.9, color=C_OURS, fontweight="bold")
 
-    ax.plot([54.8, 76.0], [15.4, 15.4], color="#e2e8f0", lw=0.8)
+    ax.plot([0.025, 0.238], [0.515, 0.515], color="#f1f5f9", lw=0.9)
+    ax.text(0.130, 0.498, r"2D Thin Shell: $C^1$ BFS Patch & Tension-Field $E_+$",
+            ha="center", va="top", fontsize=7.6, color=C_FEM, fontweight="bold")
+    # Floating STIX tangent callouts placed cleanly right next to the gleaming 3D arrows (ON TOP via zorder=20!)
+    ax.text(0.044, 0.415, r"$\mathbf{n}$", fontsize=7.8, color=C_DARK, fontweight="bold")
+    ax.text(0.088, 0.365, r"$\mathbf{x}_v$", fontsize=7.8, color=C_OURS, fontweight="bold")
+    ax.text(0.086, 0.270, r"$\mathbf{x}_u$", fontsize=7.8, color=C_AMBER, fontweight="bold")
+    ax.text(0.130, 0.145, r"12 DOFs/node $(\mathbf{x},\mathbf{x}_u,\mathbf{x}_v,\mathbf{x}_{uv})$ · Warp CUDA",
+            ha="center", va="top", fontsize=7.0, color=C_MUTED)
 
-    # Bottom: Implicit Adjoint System Identification
-    ax.text(65.4, 14.2, "Implicit Adjoint Material Identification", ha="center", va="top", fontsize=7.6, color=C_BASE, fontweight="bold")
-    adj_box = patches.FancyBboxPatch((55.0, 3.4), 20.8, 8.8, boxstyle="round,pad=0.25,rounding_size=0.6",
-                                     facecolor="#ffffff", edgecolor="#e2e8f0", linewidth=0.9)
-    ax.add_patch(adj_box)
-    ax.text(65.4, 10.6, r"$\mathbf{g}(\mathbf{q}^*, \boldsymbol{\theta}) = \mathbf{0} \;\Rightarrow\; \mathbf{H}\boldsymbol{\lambda} = -\partial\mathcal{L}/\partial\mathbf{q}^*$",
-            ha="center", va="center", fontsize=7.9, color=C_DARK)
-    ax.text(65.4, 6.7, r"$\nabla_{\boldsymbol{\theta}} \mathcal{L} = \boldsymbol{\lambda}^\top (\partial\mathbf{g}/\partial\boldsymbol{\theta})$",
-            ha="center", va="center", fontsize=8.3, color=C_BASE)
-    ax.text(65.4, 4.1, "1 Linear Solve · RGB-D / MoCap / Video", ha="center", va="bottom", fontsize=6.7, color=C_MUTED)
+    # ── COLUMN 2: TRUE 3D 180-deg Cutaway Glass Barb + Silicone Hose + Emerald IPC Gap d>0 ──
+    ax.text(0.398, 0.902, r"Proxy Map $\mathbf{V}=\mathbf{W}(\mathbf{q})$ & Inner-Bore Barrier",
+            ha="center", va="top", fontsize=7.6, color=C_AMBER, fontweight="bold")
+    # Crisp leader pointing directly into the translucent emerald IPC clearance ribbon (ON TOP!)
+    ax.annotate(
+        r"IPC clearance $d(\mathbf{V}) > 0$",
+        xy=(0.374, 0.778), xytext=(0.402, 0.840),
+        ha="center", va="bottom", fontsize=7.1, color=C_OURS, fontweight="bold",
+        arrowprops=dict(arrowstyle="->", color=C_OURS, lw=1.0, shrinkA=1, shrinkB=1),
+    )
+    ax.text(0.285, 0.550, "3-Olive Glass Barb", ha="left", va="top", fontsize=6.9, color=C_MUTED)
+    ax.text(0.514, 0.550, "Expanded Hose Wall", ha="right", va="top", fontsize=6.9, color=C_AMBER)
 
-    # ── ZONE 4: Embedded Pure-White Miniature Cycles Studio Twins ──
-    im_t1 = _crop_center_aspect(pl / "hero6_tog_white_4k.png", 1.38, zoom=1.02)
-    im_t2 = _crop_center_aspect(pl / "coltraro_fold_tog_white_4k.png", 1.78, zoom=1.00, shift_y=0.05)
+    # Clean frameless mathematical formulation (subtle horizontal separator, ZERO nested box!)
+    ax.plot([0.295, 0.502], [0.498, 0.498], color="#e2e8f0", lw=0.9)
+    ax.text(0.398, 0.458, "Monolithic Sparse Newton-IPC", ha="center", va="top", fontsize=8.1, fontweight="bold", color=C_DARK)
+    ax.text(0.398, 0.365, r"$\mathbf{H} = \mathbf{H}_{\mathrm{int}} + \mathbf{J}_W^\top \mathbf{H}_{\mathrm{IPC}} \mathbf{J}_W$",
+            ha="center", va="center", fontsize=9.1, color=C_DARK)
+    ax.text(0.398, 0.260, r"$\mathbf{J}_W = \partial \mathbf{W}(\mathbf{q}) / \partial \mathbf{q}$",
+            ha="center", va="center", fontsize=8.0, color=C_AMBER)
+    ax.text(0.398, 0.165, "Tight-Inclusion CCD · Armijo Monotone Descent",
+            ha="center", va="top", fontsize=7.0, color=C_MUTED)
 
-    # Inset axes mapped directly to figure coordinates matching Zone 4!
-    ax_t1 = fig.add_axes([0.812, 0.54, 0.170, 0.34])
-    ax_t1.imshow(im_t1)
-    ax_t1.set_xticks([]); ax_t1.set_yticks([])
-    for sp in ax_t1.spines.values():
-        sp.set_edgecolor("#e2e8f0"); sp.set_linewidth(0.75)
-    ax_t1.set_xlabel("Sim: Zero-Hit Coupled Bench", fontsize=6.9, color=C_DARK, labelpad=2)
+    # ── COLUMN 3: TRUE 3D Anisotropic C^1-3DGS Ellipsoids on Bent Tube (Top) + Implicit Adjoint (Bottom) ──
+    ax.text(0.665, 0.902, r"Anisotropic $C^1$-3DGS: $\boldsymbol{\Sigma}_k = \mathbf{F}_k \boldsymbol{\Sigma}_0 \mathbf{F}_k^\top$",
+            ha="center", va="top", fontsize=7.6, color=C_OURS, fontweight="bold")
+    ax.annotate(
+        "Isotropic (bloat)",
+        xy=(0.688, 0.808), xytext=(0.742, 0.840),
+        ha="center", va="bottom", fontsize=7.0, color=C_BASE, fontweight="bold",
+        arrowprops=dict(arrowstyle="->", color=C_BASE, lw=0.95, shrinkA=1, shrinkB=1),
+    )
+    ax.annotate(
+        r"Anisotropic $\mathbf{F}_k$",
+        xy=(0.595, 0.768), xytext=(0.578, 0.836),
+        ha="center", va="bottom", fontsize=7.0, color=C_OURS, fontweight="bold",
+        arrowprops=dict(arrowstyle="->", color=C_OURS, lw=0.95, shrinkA=1, shrinkB=1),
+    )
+    ax.text(0.665, 0.562, "Tangent-Aligned Ellipsoids Track 60% Brazier Flattening",
+            ha="center", va="top", fontsize=6.8, color=C_MUTED)
 
-    ax_t2 = fig.add_axes([0.812, 0.16, 0.170, 0.31])
-    ax_t2.imshow(im_t2)
-    ax_t2.set_xticks([]); ax_t2.set_yticks([])
-    for sp in ax_t2.spines.values():
-        sp.set_edgecolor("#e2e8f0"); sp.set_linewidth(0.75)
-    ax_t2.set_xlabel(r"Real: $90^\circ$ MoCap & RGB-D", fontsize=6.9, color=C_DARK, labelpad=2)
+    # Downward rendering-loss gradient arrow cleanly separating 3DGS & Adjoint
+    ax.annotate("", xy=(0.665, 0.468), xytext=(0.665, 0.530),
+                arrowprops=dict(arrowstyle="-|>,head_length=0.45,head_width=0.26", lw=1.15, color=C_BASE, ls="--"))
+    ax.text(0.674, 0.499, r"$\partial\mathcal{L}/\partial\mathbf{q}^*$", ha="left", va="center", fontsize=7.6, color=C_BASE, fontweight="bold")
 
-    # ── Clean Editorial Flow Arrows Connecting the 4 Stages ──
-    akw = dict(arrowstyle="-|>,head_length=0.5,head_width=0.3", lw=1.25, color="#475569")
-    ax.annotate("", xy=(27.6, 22.0), xytext=(25.9, 22.0), arrowprops=akw)
-    ax.annotate("", xy=(27.6, 9.2), xytext=(25.9, 9.2), arrowprops=akw)
-    ax.annotate("", xy=(53.2, 22.0), xytext=(50.7, 22.0), arrowprops=akw)
-    ax.annotate("", xy=(53.2, 9.2), xytext=(50.7, 9.2), arrowprops=akw)
-    ax.annotate("", xy=(80.0, 22.0), xytext=(77.5, 22.0), arrowprops=akw)
-    ax.annotate("", xy=(80.0, 9.2), xytext=(77.5, 9.2), arrowprops=akw)
-    # Rendering loss gradient arrow downward inside Zone 3
-    ax.annotate("", xy=(65.4, 14.3), xytext=(65.4, 16.5),
-                arrowprops=dict(arrowstyle="-|>,head_length=0.45,head_width=0.28", lw=1.15, color=C_BASE, ls="--"))
-    ax.text(66.4, 15.5, r"$\partial\mathcal{L}/\partial\mathbf{q}^*$", fontsize=7.3, color=C_BASE, va="center")
+    ax.text(0.665, 0.445, "Implicit Adjoint System Identification", ha="center", va="top", fontsize=8.1, fontweight="bold", color=C_BASE)
+    ax.text(0.665, 0.352, r"$\mathbf{g}(\mathbf{q}^*,\boldsymbol{\theta})=\mathbf{0} \;\Rightarrow\; \mathbf{H}\boldsymbol{\lambda} = -\partial\mathcal{L}/\partial\mathbf{q}^*$",
+            ha="center", va="center", fontsize=8.4, color=C_DARK)
+    ax.text(0.665, 0.252, r"$\nabla_{\boldsymbol{\theta}}\mathcal{L} = \boldsymbol{\lambda}^\top (\partial\mathbf{g}/\partial\boldsymbol{\theta})$",
+            ha="center", va="center", fontsize=8.8, color=C_BASE)
+    ax.text(0.665, 0.165, "1 Sparse Linear Solve · RGB-D / MoCap / Video",
+            ha="center", va="top", fontsize=7.0, color=C_MUTED)
 
-    # Graceful bottom feedback loop strictly below all zones!
-    ax.plot([65.4, 65.4, 13.3], [1.8, -0.6, -0.6], color=C_BASE, lw=1.15, ls="--")
-    ax.annotate("", xy=(13.3, 1.8), xytext=(13.3, -0.6),
-                arrowprops=dict(arrowstyle="-|>,head_length=0.5,head_width=0.3", lw=1.15, color=C_BASE, ls="--"))
-    ax.text(39.35, -2.25,
-            r"Adjoint Parameter Update $\boldsymbol{\theta} = \{EA,\, EI,\, D_{\mathrm{bend}},\, D_{\mathrm{mem}},\, \gamma_c,\, \mu,\, c_d\}$",
-            ha="center", va="center", fontsize=8.0, color=C_BASE)
+    # ── COLUMN 4: Borderless Pure-White Cycles Real & Sim Twins ──
+    ax.text(0.898, 0.535, "Sim: Zero-Hit Coupled Bench", ha="center", va="top", fontsize=7.2, color=C_DARK)
+    ax.text(0.898, 0.165, r"Real: $90^\circ$ MoCap & RGB-D", ha="center", va="top", fontsize=7.2, color=C_DARK)
+
+    # ── Sleek Editorial Flow Arrows Crossing the Hairline Dividers ──
+    akw = dict(arrowstyle="-|>,head_length=0.5,head_width=0.28", lw=1.25, color="#475569")
+    for x_mid in (0.266, 0.531, 0.795):
+        ax.annotate("", xy=(x_mid + 0.015, 0.715), xytext=(x_mid - 0.015, 0.715), arrowprops=akw)
+        ax.annotate("", xy=(x_mid + 0.015, 0.315), xytext=(x_mid - 0.015, 0.315), arrowprops=akw)
+
+    # Graceful bottom dashed adjoint parameter feedback loop
+    ax.plot([0.665, 0.665, 0.130], [0.120, 0.058, 0.058], color=C_BASE, lw=1.15, ls="--")
+    ax.annotate("", xy=(0.130, 0.118), xytext=(0.130, 0.058),
+                arrowprops=dict(arrowstyle="-|>,head_length=0.5,head_width=0.28", lw=1.15, color=C_BASE, ls="--"))
+    ax.text(0.398, 0.018,
+            r"Updated Continuum Parameters $\boldsymbol{\theta} = \{EA,\, EI,\, D_{\mathrm{bend}},\, D_{\mathrm{mem}},\, \gamma_c,\, \mu,\, c_d\}$",
+            ha="center", va="bottom", fontsize=8.0, color=C_BASE)
 
     return _save_fig(fig, out_dir, "fig2_pipeline_overview")
 

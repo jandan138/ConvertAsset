@@ -472,27 +472,135 @@ def render_tog_scene(
             bpy.context.scene.render.filepath = str(out_dir / f"{scene_name}{kf_suffix}") if keyframe_only else str(frames_dir / f"frame_{out_i:04d}.png")
             bpy.ops.render.render(write_still=True)
 
-    elif scene_name == "hero5":
-        # Plush 10x10 C1 Woven Slate-Indigo Linen + Seamless Brass-Clasp Drawstring + Heavy Brushed Brass Sphere!
-        _setup_white_tog_studio(floor_z=-0.068, target_xyz=(0.0, 0.0, 0.048), scale=1.1, transparent_bg=transparent_bg)
-        eye5, tgt5 = (0.37, -0.45, 0.31), (0.0, 0.0, 0.052)
-        cam5 = _setup_camera(eye5, tgt5, lens_mm=50.0)
-        m_rod = _make_satin_silicone_material("Hero5CordAmber", (0.46, 0.15, 0.03), roughness=0.30, sss=0.10)
-        m_sh = _make_fine_woven_linen_material("Hero5SlateLinen", color_a=(0.045, 0.10, 0.21), color_b=(0.075, 0.14, 0.27), weave_scale=210.0)
-        m_brass = _make_metal_material("BrushedBrassPayload", (0.78, 0.50, 0.12), roughness=0.18, metallic=0.96)
+    elif scene_name == "hero1_kink_macro":
+        # Dedicated 4K square macro close-up aimed dynamically at the exact peak-ovalization Brazier kink apex!
+        v44 = data["ours_V"][44]
+        ov44 = data["ours_ov"][44]
+        # Take the upper peak-kink cluster (vertices with top 15% ovalization and Z > median Z)
+        z_med = float(np.median(v44[:, 2]))
+        hi = np.where((ov44 >= float(np.quantile(ov44, 0.88))) & (v44[:, 2] >= z_med))[0]
+        if len(hi) == 0:
+            hi = np.argsort(ov44)[-24:]
+        apex = v44[hi].mean(axis=0)
+        tgt1m = (float(apex[0]), float(apex[1]), float(apex[2]))
+        _setup_white_tog_studio(floor_z=float(v44[:, 2].min()) - 0.08, target_xyz=tgt1m, scale=0.45, transparent_bg=transparent_bg)
+        eye1m = (tgt1m[0] - 0.048, tgt1m[1] - 0.125, tgt1m[2] + 0.042)
+        _setup_camera(eye1m, tgt1m, lens_mm=80.0)
+        m_ours = _make_satin_silicone_material("OursTerracottaMacro", (0.58, 0.18, 0.04), use_strain_vc=True, roughness=0.22, sss=0.22)
+        obj_o = _create_mesh_object("Ours_Tube_Macro", v44, data["ours_F"], m_ours, offset_xyz=(0.0, 0.0, 0.0))
+        _update_mesh_vertices(obj_o, v44, offset_xyz=(0.0, 0.0, 0.0), strain_vals=ov44, strain_max=0.58, base_rgb=(0.58, 0.18, 0.04), peak_rgb=(0.48, 0.02, 0.015))
+        bpy.context.scene.render.filepath = str(out_dir / f"{scene_name}{kf_suffix}")
+        bpy.ops.render.render(write_still=True)
 
+    elif scene_name == "hero6_barb_macro":
+        # Dedicated 4K square macro close-up right onto the left 3-olive borosilicate glass barb & expanded cuff!
+        ba_orig, bb_orig, b_axis = data["barb_a_orig"], data["barb_b_orig"], data["barb_axis"]
+        kf6 = min(46, len(data["Va"]) - 1) if len(data["Va"]) >= 64 else (len(data["Va"]) - 1)
+        # Left barb (barb_b_orig has negative X in hero6!) — center macro lens directly on barb-to-cuff junction
+        left_barb = bb_orig if float(bb_orig[0]) < float(ba_orig[0]) else ba_orig
+        tgt6m = (float(left_barb[0]), float(left_barb[1]), float(left_barb[2]) - 0.014)
+        _setup_white_tog_studio(floor_z=0.0, target_xyz=tgt6m, scale=0.45, transparent_bg=transparent_bg, glass_negative_flags=True)
+        eye6m = (tgt6m[0] - 0.022, tgt6m[1] - 0.145, tgt6m[2] + 0.016)
+        _setup_camera(eye6m, tgt6m, lens_mm=86.0)
+        m_glass = _make_crystal_borosilicate_material("CrystalCondenserMacro")
+        m_a = _make_satin_silicone_material("LabHoseAmberMacro", (0.56, 0.17, 0.03), use_strain_vc=True, roughness=0.22, sss=0.22)
+        m_b = _make_satin_silicone_material("LabHoseSageMacro", (0.025, 0.22, 0.18), use_strain_vc=True, roughness=0.22, sss=0.20)
+        _build_revolved_mesh("GlassBarbInletM", data["barb_s"], data["barb_r"], ba_orig, b_axis, m_glass)
+        _build_revolved_mesh("GlassBarbOutletM", data["barb_s"], data["barb_r"], bb_orig, b_axis, m_glass)
+        p_mid = 0.5 * (ba_orig + bb_orig) + np.array([0.0, 0.0, 0.015])
+        c_dir = (bb_orig - ba_orig); c_dir = c_dir / np.linalg.norm(c_dir)
+        c_rot = Vector(c_dir.tolist()).to_track_quat("Z", "Y").to_euler()
+        bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=0.0155, depth=0.185, location=tuple(p_mid.tolist()), rotation=c_rot)
+        jk = bpy.context.active_object; jk.data.polygons.foreach_set("use_smooth", [True]*len(jk.data.polygons)); jk.data.materials.append(m_glass)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.0052, depth=0.255, location=tuple(p_mid.tolist()), rotation=c_rot)
+        inn = bpy.context.active_object; inn.data.polygons.foreach_set("use_smooth", [True]*len(inn.data.polygons)); inn.data.materials.append(m_glass)
+        obj_a = _create_mesh_object("BraidedHoseAM", data["Va"][kf6], data["Fa"], m_a)
+        obj_b = _create_mesh_object("BraidedHoseBM", data["Vb"][kf6], data["Fb"], m_b)
+        _update_mesh_vertices(obj_a, data["Va"][kf6], strain_vals=np.maximum(data["ova"][kf6], data["hpa"][kf6]), strain_max=0.68, base_rgb=(0.56, 0.17, 0.03), peak_rgb=(0.48, 0.025, 0.015))
+        _update_mesh_vertices(obj_b, data["Vb"][kf6], strain_vals=np.maximum(data["ovb"][kf6], data["hpb"][kf6]), strain_max=0.68, base_rgb=(0.025, 0.22, 0.18), peak_rgb=(0.46, 0.04, 0.025))
+        bpy.context.scene.render.filepath = str(out_dir / f"{scene_name}{kf_suffix}")
+        bpy.ops.render.render(write_still=True)
+
+    elif scene_name == "hero5":
+        # Plush 10x10 C1 Woven Slate-Indigo Linen + Tailored Pleated Circular Collar + 12 Brushed-Brass Grommets!
+        _setup_white_tog_studio(floor_z=-0.068, target_xyz=(0.0, 0.0, 0.048), scale=1.1, transparent_bg=transparent_bg)
+        eye5, tgt5 = (0.36, -0.44, 0.34), (0.0, 0.0, 0.056)
+        cam5 = _setup_camera(eye5, tgt5, lens_mm=52.0)
+        m_rod = _make_satin_silicone_material("Hero5CordAmber", (0.46, 0.15, 0.03), roughness=0.28, sss=0.10)
+        m_sh = _make_fine_woven_linen_material("Hero5SlateLinen", color_a=(0.045, 0.10, 0.21), color_b=(0.075, 0.14, 0.27), weave_scale=210.0)
+        m_pip = _make_fine_woven_linen_material("Hero5HemPiping", color_a=(0.025, 0.06, 0.14), color_b=(0.04, 0.09, 0.19), weave_scale=180.0)
+        m_brass = _make_metal_material("BrushedBrassPayload", (0.78, 0.50, 0.12), roughness=0.17, metallic=0.96)
+
+        def _tailor_hero5_hem(shell_v: np.ndarray, rod_v: np.ndarray) -> tuple[np.ndarray, np.ndarray, float, float]:
+            """Fair the outermost 4 boundary grid rows into a clean pleated circular drawstring collar
+            (zero jagged square-corner sawtooth!) while preserving the exact physical IPC belly/drape!"""
+            S = int(round(math.sqrt(len(shell_v))))
+            grid = shell_v.reshape(S, S, 3).copy()
+            # Estimate drawstring ring center & radius from outer surface of rod_v
+            n_half = len(rod_v) // 2
+            ring_pts = rod_v[:n_half].reshape(-1, 24, 3).mean(axis=1)
+            ctr = ring_pts.mean(axis=0)
+            rad_xy = float(np.median(np.linalg.norm(ring_pts[:, :2] - ctr[:2], axis=1)))
+            z_ring = float(np.median(ring_pts[:, 2]))
+
+            # Compute distance (in grid cells) to nearest square perimeter edge
+            ii, jj = np.meshgrid(np.arange(S), np.arange(S), indexing="ij")
+            d_edge = np.minimum(np.minimum(ii, S - 1 - ii), np.minimum(jj, S - 1 - jj)).astype(np.float64)
+            band = 6.0
+            mask = d_edge < band
+            if np.any(mask):
+                w = 0.5 * (1.0 + np.cos(math.pi * np.clip(d_edge[mask] / band, 0.0, 1.0)))
+                w = w ** 1.35
+                pts = grid[mask]
+                dx = pts[:, 0] - ctr[0]
+                dy = pts[:, 1] - ctr[1]
+                ang = np.arctan2(dy, dx)
+                # Graceful soft 12-lobe fabric gather right along the drawstring radius
+                r_tgt = (rad_xy - 0.0022) + 0.0028 * np.cos(12.0 * ang)
+                z_tgt = (z_ring - 0.0018) + 0.0022 * np.sin(12.0 * ang)
+                tgt = np.stack([ctr[0] + r_tgt * np.cos(ang), ctr[1] + r_tgt * np.sin(ang), z_tgt], axis=-1)
+                grid[mask] = (1.0 - w[:, None]) * pts + w[:, None] * tgt
+            return grid.reshape(-1, 3), ctr, rad_xy, z_ring
+
+        v0_tailored, ctr0, rad0, z0_ring = _tailor_hero5_hem(data["shell_V"][0], data["rod_V"][0])
         obj_r = _create_mesh_object("Drawstring28", data["rod_V"][0], data["rod_F"], m_rod)
-        obj_s = _create_mesh_object("LinenClothPouch", data["shell_V"][0], data["shell_F"], m_sh, solidify_m=0.0, subsurf_levels=0)
-        # Gentle visual fairing before thickness + subsurf gives a plush, seamless hem around gathered pleats
+        obj_s = _create_mesh_object("LinenClothPouch", v0_tailored, data["shell_F"], m_sh, solidify_m=0.0, subsurf_levels=0)
         sm = obj_s.modifiers.new("FairHem", type="SMOOTH")
-        sm.factor = 0.45
-        sm.iterations = 3
+        sm.factor = 0.50
+        sm.iterations = 4
         sol = obj_s.modifiers.new("ClothThick", type="SOLIDIFY")
-        sol.thickness = 0.0018
+        sol.thickness = 0.0020
         sol.offset = 0.0
         ss = obj_s.modifiers.new("SmoothShell", type="SUBSURF")
         ss.levels = 1
         ss.render_levels = 1
+
+        # Rolled stitched hem piping collar hugging the drawstring mouth cleanly
+        bpy.ops.mesh.primitive_torus_add(
+            major_segments=96, minor_segments=20,
+            major_radius=max(0.04, rad0 - 0.0022), minor_radius=0.0036,
+            location=(float(ctr0[0]), float(ctr0[1]), float(z0_ring - 0.0022)),
+        )
+        obj_piping = bpy.context.active_object
+        obj_piping.name = "HemPipingCollar"
+        obj_piping.data.polygons.foreach_set("use_smooth", [True] * len(obj_piping.data.polygons))
+        obj_piping.data.materials.append(m_pip)
+
+        # 12 machined brushed-brass eyelet grommets evenly spaced around the drawstring collar!
+        grommets: list[bpy.types.Object] = []
+        n_grom = 12
+        for gi in range(n_grom):
+            bpy.ops.mesh.primitive_torus_add(
+                major_segments=28, minor_segments=14,
+                major_radius=0.0062, minor_radius=0.0017,
+                location=(0.0, 0.0, 0.0),
+            )
+            gr = bpy.context.active_object
+            gr.name = f"BrassGrommet_{gi:02d}"
+            gr.data.polygons.foreach_set("use_smooth", [True] * len(gr.data.polygons))
+            gr.data.materials.append(m_brass)
+            grommets.append(gr)
+
         bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=36, radius=float(data["ball_radius"]), location=tuple(data["ball_centers"][0].tolist()))
         obj_b = bpy.context.active_object
         obj_b.name = "BrassPayloadSphere"
@@ -500,10 +608,10 @@ def render_tog_scene(
         obj_b.data.materials.append(m_brass)
 
         # Machined brushed-brass cord-lock toggle bead neatly clasping the drawstring junction (zero open gap!)
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=20, radius=0.0095, location=(0.168, 0.0, 0.016))
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=20, radius=0.0098, location=(0.168, 0.0, 0.016))
         obj_clasp = bpy.context.active_object
         obj_clasp.name = "BrassCordClasp"
-        obj_clasp.scale = (1.15, 1.45, 1.0)
+        obj_clasp.scale = (1.15, 1.48, 1.02)
         obj_clasp.data.polygons.foreach_set("use_smooth", [True] * len(obj_clasp.data.polygons))
         obj_clasp.data.materials.append(m_brass)
 
@@ -513,14 +621,30 @@ def render_tog_scene(
         for out_i, fi in enumerate(f_list):
             _apply_orbit(cam5, eye5, tgt5, out_i, len(f_list))
             rv = data["rod_V"][fi]
+            sv_tail, ctr_f, rad_f, zr_f = _tailor_hero5_hem(data["shell_V"][fi], rv)
             _update_mesh_vertices(obj_r, rv)
-            _update_mesh_vertices(obj_s, data["shell_V"][fi])
+            _update_mesh_vertices(obj_s, sv_tail)
             obj_b.location = tuple(data["ball_centers"][fi].tolist())
-            # Position brass clasp cleanly at the midpoint of the first & last drawstring rings
+            # Update hem piping collar & 12 brass grommets directly onto the drawstring ring!
+            obj_piping.location = (float(ctr_f[0]), float(ctr_f[1]), float(zr_f - 0.0022))
+            sc_r = max(0.2, (rad_f - 0.0022) / max(rad0 - 0.0022, 1e-4))
+            obj_piping.scale = (sc_r, sc_r, 1.0)
+
             n_out_half = len(rv) // 2
-            p_start = rv[:24].mean(axis=0)
-            p_end = rv[n_out_half - 24 : n_out_half].mean(axis=0)
+            c_pts = rv[:n_out_half].reshape(-1, 24, 3).mean(axis=1)
+            p_start, p_end = c_pts[0], c_pts[-1]
             obj_clasp.location = tuple((0.5 * (p_start + p_end)).tolist())
+            # Place 12 brass grommets symmetrically along the drawstring (skipping clasp junction at endpoints)
+            g_idxs = np.linspace(2, len(c_pts) - 3, n_grom).astype(int)
+            for gr, idx_c in zip(grommets, g_idxs):
+                p_c = c_pts[idx_c]
+                t_vec = c_pts[min(len(c_pts) - 1, idx_c + 1)] - c_pts[max(0, idx_c - 1)]
+                t_norm = float(np.linalg.norm(t_vec))
+                if t_norm > 1e-7:
+                    t_vec = t_vec / t_norm
+                gr.location = tuple(p_c.tolist())
+                gr.rotation_euler = Vector(t_vec.tolist()).to_track_quat("Z", "Y").to_euler()
+
             bpy.context.scene.render.filepath = str(out_dir / f"{scene_name}{kf_suffix}") if keyframe_only else str(frames_dir / f"frame_{out_i:04d}.png")
             bpy.ops.render.render(write_still=True)
 
@@ -579,9 +703,10 @@ def render_tog_scene(
             bpy.context.scene.render.filepath = str(out_dir / f"{scene_name}{kf_suffix}") if keyframe_only else str(frames_dir / f"frame_{out_i:04d}.png")
             bpy.ops.render.render(write_still=True)
 
-    elif scene_name in ("coltraro_fold", "coltraro_twist"):
+    elif scene_name in ("coltraro_fold", "coltraro_fold_tight", "coltraro_twist"):
         # True ACM TOG Pure-White Studio 3-Way Real MoCap Comparison (GT Left | Grinspun C0 Center | Ours C1 Right)!
-        is_fold = (scene_name == "coltraro_fold")
+        is_fold = scene_name in ("coltraro_fold", "coltraro_fold_tight")
+        is_tight = (scene_name == "coltraro_fold_tight")
         gt_V = data["fold_gt_V"] if is_fold else data["twist_gt_V"]
         c0_V = data["fold_c0_V"] if is_fold else data["twist_c0_V"]
         c1_V = data["fold_c1_V"] if is_fold else data["twist_c1_V"]
@@ -595,16 +720,22 @@ def render_tog_scene(
         c0_c = c0_V - ctr[None, None, :]
         c1_c = c1_V - ctr[None, None, :]
         span_x = float(np.ptp(gt_c[:, :, 0]))
-        sep = max(0.58, span_x * 1.22)
+        sep = max(0.47, span_x * 1.03) if is_tight else max(0.58, span_x * 1.22)
         off_gt = (-sep, 0.0, 0.0)
         off_c0 = (0.0, 0.0, 0.0)
         off_c1 = (+sep, 0.0, 0.0)
 
-        _setup_white_tog_studio(floor_z=z_fl - (0.002 if is_fold else 0.06), target_xyz=(0.0, 0.0, 0.02), scale=2.4, transparent_bg=transparent_bg)
-        # Oblique 3/4 elevated view shows all 3 cloths 100% unclipped + dramatic 90-deg tabletop fold silhouette!
-        eye_c = (0.36, -2.55, 0.92) if is_fold else (0.28, -2.45, 0.46)
-        tgt_c = (0.0, 0.0, -0.02 if is_fold else 0.02)
-        cam_c = _setup_camera(eye_c, tgt_c, lens_mm=40.0)
+        _setup_white_tog_studio(floor_z=z_fl - (0.002 if is_fold else 0.06), target_xyz=(0.0, 0.0, 0.02), scale=2.2 if is_tight else 2.4, transparent_bg=transparent_bg)
+        # Tight close-up telephoto framing fills >70% frame height with dramatic tabletop crease contrast!
+        if is_tight:
+            eye_c = (0.30, -2.14, 0.78)
+            tgt_c = (0.0, 0.01, -0.015)
+            lens_c = 42.0
+        else:
+            eye_c = (0.36, -2.55, 0.92) if is_fold else (0.28, -2.45, 0.46)
+            tgt_c = (0.0, 0.0, -0.02 if is_fold else 0.02)
+            lens_c = 40.0
+        cam_c = _setup_camera(eye_c, tgt_c, lens_mm=lens_c)
 
         # Crisp light-grey architectural matte tabletop slab so C0 arch shadow gap vs C1 flat contact is unmistakable!
         if is_fold:
@@ -664,7 +795,10 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--scene",
-        choices=["hero1", "hero2", "hero4", "hero5", "hero6", "coltraro_fold", "coltraro_twist"],
+        choices=[
+            "hero1", "hero1_kink_macro", "hero2", "hero4", "hero5",
+            "hero6", "hero6_barb_macro", "coltraro_fold", "coltraro_fold_tight", "coltraro_twist",
+        ],
         required=True,
     )
     parser.add_argument("--cache", type=Path, required=True)
