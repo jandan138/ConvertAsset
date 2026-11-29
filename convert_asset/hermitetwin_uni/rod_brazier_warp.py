@@ -552,9 +552,11 @@ class WarpBrazierRodSolver:
             rhs = -res[free_idx]
 
             # Regularize indefinite modes (e.g. near Brazier snap-through) into guaranteed SPD descent direction
-            reg = 1e-9
+            # Scale-invariant across 10+ orders of magnitude of Young's modulus (0.1 MPa elastomer -> 200 GPa steel)
+            k_scale = max(1.0, float(np.max(np.abs(np.diag(K_ff))))) if len(free_idx) > 0 else 1.0
+            reg = 1e-11 * k_scale
             dq_f = None
-            for _ in range(12):
+            for _ in range(16):
                 try:
                     cf = cho_factor(K_ff + reg * np.eye(len(free_idx)), lower=True)
                     dq_f = cho_solve(cf, rhs)

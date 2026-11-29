@@ -1,9 +1,9 @@
-"""Blender 4.4.3 Cycles OptiX GPU Cinema Renderer for SIGGRAPH Asia 2027 Hero 1-4 Animations & 4K Keyframe Plates.
+"""Blender 4.4.3 Cycles OptiX GPU Cinema Renderer for HermiteTwin-Uni Hero Animations & 4K Keyframe Plates.
 
 Invoke directly via Blender 4.4.3:
   blender.exe --background --python blender_cycles_reel.py -- --scene hero1 --cache hero1.npz --out-dir ...
 
-Features SIGGRAPH Technical Papers Trailer visual production:
+Features publication-grade ray-traced visual production:
   - RTX 4090 Cycles OptiX GPU ray tracing with AI OptiX Denoiser
   - Translucent subsurface-scattering amber latex & emerald silicone shaders (optional strain-field emission tint)
   - Procedural woven linen/silk micro-bump 2D cloth pouch shader with grazing sheen

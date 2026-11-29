@@ -1,4 +1,4 @@
-"""Real-World Public Open-Source Benchmarks for HermiteTwin-Uni (SIGGRAPH Asia 2027 Table 3).
+"""Real-World Public Open-Source Benchmarks for HermiteTwin-Uni (Main Table 3).
 
 Evaluates HermiteTwin-Uni strictly on raw downloaded real-world physical sensor datasets:
   1. PhysTwin (ICCV 2025, Stanford/Columbia): 3-camera calibrated Intel RealSense D455 RGB-D episodes

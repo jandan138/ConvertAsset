@@ -1,6 +1,6 @@
 """Low-Cost (<$200) Desktop Multi-View Calibration + Digital Force Gauge Real-to-Sim Capture Bench.
 
-Provides a turnkey, field-ready hardware + software pipeline for SIGGRAPH Asia 2027 physical validation:
+Provides a turnkey, field-ready hardware + software pipeline for physical validation:
   1. Printable A4 300-DPI ChArUco metric calibration mat (`charuco_board_gen.py`)
   2. Multi-camera OpenCV ChArUco intrinsics/extrinsics bundle calibration + audio/flash sync (`multiview_charuco_calib.py`)
   3. USB/RS232 Digital Push-Pull Force Gauge real-time serial driver & CSV time-alignment (`force_gauge_ingest.py`)

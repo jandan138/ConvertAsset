@@ -1,6 +1,6 @@
 """HermiteTwin-Uni: Unified C1-Hermite Continuous Mechanics for 1D Brazier-Cosserat Rods & 2D Thin Shells.
 
-Phase 0/1 foundation targeting SIGGRAPH Asia 2027 (with CGF 2027 fallback):
+Core continuum simulation and differentiable rendering engine for ACM TOG:
 - Unified 1D Cubic Hermite + Cosserat + Brazier hollow-tube mechanics (10 scalar DOFs/node)
 - Manifestly SPD exact Brazier (1927) bending-ovalization inertia tensor
 - NVIDIA Warp 1.19 CUDA kernels + exact Implicit Adjoint sensitivity solver

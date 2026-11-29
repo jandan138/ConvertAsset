@@ -112,8 +112,8 @@ HermiteTwin-Uni: Unified $C^1$-Hermite Continuum Mechanics and Differentiable 3D
 \noindent This technical supplement accompanies our ACM Transactions on Graphics submission and is structured as a visual-first monograph.
 \textbf{Section~\ref{sec:s_deriv}} presents complete closed-form proofs for our piecewise-$C^1$ spectral Brazier tensor (Theorem~1), $SO(3)$-invariant tension-field shell, frozen-Bishop-frame proxy-surface IPC pullback Jacobian, Adaptive Dyadic Curved-Trajectory Conservative CCD (Theorem~2), and implicit adjoint solver.
 \textbf{Section~\ref{sec:s_alg}} details our monolithic Newton--IPC and two-stage Real-to-Sim algorithms alongside full temporal hero filmstrips (Figure~\ref{fig:s_filmstrips}) and a zero-intersection solver audit across all rendered scenes (Table~\ref{tab:s_solver_health}).
-\textbf{Section~\ref{sec:s_abl}} reports three GPU visual and quantitative sensitivity ablations—3-olive glass barb friction phase transition (Figure~\ref{fig:s_barb_phase}), tension-field cloth collapse (Figure~\ref{fig:s_tf_visual}), and Brazier quadratic wall-thickness scaling (Figure~\ref{fig:s_brazier_visual}).
-\textbf{Section~\ref{sec:s_real}} provides complete 4-episode RealSense D455 overlay galleries (Figure~\ref{fig:s_phystwin_gallery}), Coltraro 120\,Hz MoCap multi-resolution ($1\times\text{--}4\times$) filmstrips and real laboratory distillation progression (Figure~\ref{fig:s_coltraro_gallery}), complete parameter and Pareto matrices (Tables~\ref{tab:s_phystwin_params}--\ref{tab:s_coltraro_full}), and our anonymized 34-test GPU verification archive (Section~\ref{sec:s_repro}).
+\textbf{Section~\ref{sec:s_abl}} reports three GPU visual and quantitative sensitivity ablations—3-olive glass barb friction phase transition (Figure~\ref{fig:s_barb_phase}), tension-field cloth collapse (Figure~\ref{fig:s_tf_visual}), and Brazier quadratic wall-thickness scaling (Figure~\ref{fig:s_brazier_visual})—followed by independent zero-tuning tube-buckling validation against our locking-free $10{,}476$-DOF 3D cylindrical shell, Tanaka and Noguchi (2006), and Nomura et al.\ (2026) load-cell silicone experiments (Section~\ref{sec:s_phase12}, Figure~\ref{fig:s_phase12_kink}, Table~\ref{tab:s_phase12_matrix}).
+\textbf{Section~\ref{sec:s_real}} provides complete 4-episode RealSense D455 overlay galleries (Figure~\ref{fig:s_phystwin_gallery}), Coltraro 120\,Hz MoCap multi-resolution ($1\times\text{--}4\times$) filmstrips and real laboratory distillation progression (Figure~\ref{fig:s_coltraro_gallery}), complete parameter and Pareto matrices (Tables~\ref{tab:s_phystwin_params}--\ref{tab:s_coltraro_full}), and our anonymized 36-test GPU verification archive (Section~\ref{sec:s_repro}).
 
 % ==============================================================================
 % PAGES 1–3: Complete Analytical Derivations (Theorems 1 & 2, Eqs. S1–S18)
@@ -239,7 +239,7 @@ guaranteeing strict convexity and an infinite energy wall as $d \to 0^+$.
 \subsection{Theorem~2 Proof: Curved-Trajectory Conservative CCD}
 \label{sec:s_ccd}
 
-Given step endpoints $\bq^k \to \bq^{k+1}$ satisfying the non-wrapping twist precondition $\max_i |\theta_i(1) - \theta_i(0)| < \pi$ (enforced directly by step rejection in \texttt{certify\_curved\_trajectory\_step}), let $\mathbf{V}(0) = \mathbf{W}(\bq^k)$ and $\mathbf{V}(1) = \mathbf{W}(\bq^{k+1})$. For 2D bicubic Hermite shells, $\mathbf{V}_{\mathrm{2D}}(\tau) = \mathbf{W}_{\mathrm{2D}}((1-\tau)\bq_{\mathrm{2D}}^k + \tau\bq_{\mathrm{2D}}^{k+1})$ is affine in $\tau$, so $\mathbf{V}_{\mathrm{2D}}''(\tau) \equiv \mathbf{0}$ and $\delta_{\mathrm{2D}} \equiv 0$ identically (verified to $0.0$\,m across $100$ random shell steps). For 1D hollow rods, ring $p$ connects exact endpoint frames $\mathbf{R}_p(0), \mathbf{R}_p(1) \in SO(3)$ via the constant-rate geodesic $\mathbf{R}_p(\tau) = \mathbf{R}_p(0)\exp(\tau\psi_p[\mathbf{k}_p]_\times)$ ($\psi_p = \arccos(\frac{1}{2}(\operatorname{tr}(\mathbf{R}_p(0)^\top\mathbf{R}_p(1)) - 1)) \in [0,\pi]$, $\|\mathbf{k}_p\|_2 = 1$), linearly interpolated centerlines $\bx_p(\tau)$, and linearly interpolated modes $\boldsymbol{\alpha}_p(\tau) = [\alpha_0(\tau), \alpha_2(\tau), \beta_2(\tau)]^\top$:
+Generalizing the rigid-body curve-to-chord CCD paradigm of Ferguson et al.\ (SIGGRAPH 2021) to simultaneously rotating, hoop-expanding, and quadrupole-ovalizing hollow-tube cross-sections, let step endpoints $\bq^k \to \bq^{k+1}$ satisfy the non-wrapping twist precondition $\max_i |\theta_i(1) - \theta_i(0)| < \pi$ (enforced directly by step rejection in \texttt{certify\_curved\_trajectory\_step}), with $\mathbf{V}(0) = \mathbf{W}(\bq^k)$ and $\mathbf{V}(1) = \mathbf{W}(\bq^{k+1})$. For 2D bicubic Hermite shells, $\mathbf{V}_{\mathrm{2D}}(\tau) = \mathbf{W}_{\mathrm{2D}}((1-\tau)\bq_{\mathrm{2D}}^k + \tau\bq_{\mathrm{2D}}^{k+1})$ is affine in $\tau$, so $\mathbf{V}_{\mathrm{2D}}''(\tau) \equiv \mathbf{0}$ and $\delta_{\mathrm{2D}} \equiv 0$ identically (verified to $0.0$\,m across $100$ random shell steps). For 1D hollow rods, ring $p$ connects exact endpoint frames $\mathbf{R}_p(0), \mathbf{R}_p(1) \in SO(3)$ via the constant-rate geodesic $\mathbf{R}_p(\tau) = \mathbf{R}_p(0)\exp(\tau\psi_p[\mathbf{k}_p]_\times)$ ($\psi_p = \arccos(\frac{1}{2}(\operatorname{tr}(\mathbf{R}_p(0)^\top\mathbf{R}_p(1)) - 1)) \in [0,\pi]$, $\|\mathbf{k}_p\|_2 = 1$), linearly interpolated centerlines $\bx_p(\tau)$, and linearly interpolated modes $\boldsymbol{\alpha}_p(\tau) = [\alpha_0(\tau), \alpha_2(\tau), \beta_2(\tau)]^\top$:
 \begin{equation}
   \mathbf{V}_{pq}(\tau) = \bx_p(\tau) + \mathbf{R}_p(\tau)\,\mathbf{u}_{pq}(\tau), \qquad \tau \in [0, 1],
   \label{eq:s_homotopy}
@@ -551,7 +551,65 @@ Across $h/R \in [0.06, 0.128]$ (standard thin-walled laboratory tubing and silic
 \end{takeaway}
 
 % ==============================================================================
-% PAGE 7: Fig. S6 (4x4 RealSense PhysTwin Gallery) + Table S5 + Sec S4.1
+% PAGE 7: Independent Locking-Free 3D Shell & Physical Tube-Buckling Validation
+% ==============================================================================
+\twocolumn[{%
+  \subsection{Independent Locking-Free 3D Cylindrical Shell \& Physical Silicone-Tube Validation}
+  \label{sec:s_phase12}
+  \vspace{1pt}
+  \begin{center}
+    \includegraphics[width=0.76\textwidth]{figS_phase12_independent_kink.pdf}
+  \end{center}
+  \vspace{-8pt}
+  \captionof{figure}{\textbf{Independent First-Principles 3D Cylindrical Shell Continuum Reference and Real Physical Silicone-Tube Scaling Validation (Zero Tuning).}
+  \textbf{(a)--(b)}~3D shaded kink configurations at $\theta = 124^\circ$ on our canonical silicone tube ($L=0.26$\,m, $R=9.4$\,mm, $h=1.2$\,mm, $\nu=0.45$): our independent locking-free $10{,}476$-DOF 3D cylindrical thin shell (zero Brazier prior, top left) develops sharp localized dual creases ($85.0\%$ flattening, $-64.3\%$ moment drop, $276.9$\,s), while our $210$-DOF $C^1$ rod ($50\times$ fewer DOFs, $22\times$ faster, top right) captures smooth quadrupole kinking ($59.2\%$ flattening capped by our conservative inner-bore clearance stop, $-27.4\%$ drop, $12.5$\,s).
+  \textbf{(c)}~Cross-sectional ovalization $\zeta(\kappa)$ vs.\ locking P1 3D Tet FEM ($5.2\%$) and rigid DER ($0\%$): the 3D shell organically hits Brazier's $\zeta^* = \frac{2}{9}$ before localizing to $85\%$ while its midspan elastically unloads from $20.0\% \to 0.4\%$.
+  \textbf{(d)}~Zero-tuning wall-thickness scaling of peak bending moment proxy $F^* L$ across $h \in \{0.9, 1.2, 1.4, 1.5\}$\,mm on Nomura et al.'s (2026) VPS silicone three-point bending setup ($p=0$\,kPa): at $h=1.5$\,mm our $330$-DOF sliding-roller rod predicts $41.18$ vs.\ real load-cell $42.66$\,mN$\cdot$m ($-3.47\%$) vs.\ Nomura et al.'s 3D hybrid-MPM ($33.40$\,mN$\cdot$m, $-21.71\%$).}
+  \label{fig:s_phase12_kink}
+  \vspace{3pt}
+  \captionof{table}{\textbf{Complete Independent Zero-Tuning Tube-Buckling Validation Matrix (Zero Brazier Prior in All Three References).}
+  All $C^1$ rod runs directly plug in published material $(E,\nu)$ and geometry $(R,h,L)$ with zero parameter fitting.}
+  \label{tab:s_phase12_matrix}
+  \vspace{-5pt}
+  \begin{center}
+    \footnotesize
+    \setlength{\tabcolsep}{3.6pt}
+    \rowcolors{2}{togRow}{white}
+    \begin{tabular}{@{}llrrrrrr@{}}
+    \toprule
+    \rowcolor{white}
+    \textbf{Benchmark (Zero-Prior GT)} & \textbf{Method} & \textbf{DOFs} & \textbf{Peak Moment / $F^*L$} & \textbf{Err.\ vs.\ GT} & \textbf{Onset} & \textbf{Post-Drop} & \textbf{Time (s)} \\
+    \midrule
+    \multirow{4}{*}{\shortstack[l]{Canonical Silicone\\($L{=}0.26$\,m, $h/R{=}0.128$,\\$E{=}1.5$\,MPa, $\nu{=}0.45$)}}
+      & 3D Cylindrical Shell GT & 10,476 & 20.23\,mN$\cdot$m & (Ref, $+0.70\%$ EB) & $\kappa{=}5.50\,\mathrm{m}^{-1}$ & $-64.3\%$ & 276.9 \\
+      & P1 3D Tet FEM (10,560 tets) & 9,720 & 45.56\,mN$\cdot$m & $+125.2\%$ (Locks) & None & $0.0\%$ & 225.4 \\
+      & \textbf{Ours $C^1$ (Clamped Caps)} & \textbf{210} & \textbf{22.32\,mN$\cdot$m} & $+10.4\%$ & $\kappa{=}6.71\,\mathrm{m}^{-1}$ & \textbf{$-27.4\%$} & \textbf{12.5} \\
+      & \textbf{Ours $C^1$ (Free Ends)} & \textbf{210} & \textbf{22.38\,mN$\cdot$m} & $+10.6\%$ & $\kappa{=}6.98\,\mathrm{m}^{-1}$ & \textbf{$-31.2\%$} & \textbf{19.6} \\
+    \midrule
+    \multirow{3}{*}{\shortstack[l]{Tanaka \& Noguchi (2006)\\MITC4 Shell Benchmark\\($E{=}200$\,GPa, $h/R{=}0.10$)}}
+      & Published MITC4 (Riks) & Full 3D & 6,771.3\,N$\cdot$m & (Ref) & $\alpha{=}0.590$\,rad & $\approx -55.7\%$ & — \\
+      & Ours 3D Cylindrical Shell & 8,748 & 6,255.9\,N$\cdot$m & $-7.61\%$ & $\alpha{=}0.506$\,rad & $-50.7\%$ & 140.2 \\
+      & \textbf{Ours $C^1$ (Clamped Caps)} & \textbf{210} & \textbf{6,970.1\,N$\cdot$m} & \textbf{$+2.94\%$} & $\alpha{=}0.628$\,rad & \textbf{$-27.3\%$} & \textbf{12.0} \\
+    \midrule
+    \multirow{3}{*}{\shortstack[l]{Nomura et al.\ (2026)\\Real VPS Silicone 3-Pt\\($h{=}1.5$\,mm, $p{=}0$, 15 trials)}}
+      & Real Load-Cell Exp.\ ($\pm 1\sigma$) & Physical & 42.66\,mN$\cdot$m & (Ref) & $\Delta/L{=}0.219$ & $-46.2\%$ & — \\
+      & Nomura 3D Hybrid-MPM & Full 3D & 33.40\,mN$\cdot$m & $-21.71\%$ & $\Delta/L{=}0.352$ & $\approx 0.0\%$ & — \\
+      & \textbf{Ours $C^1$ (Sliding Rollers)} & \textbf{330} & \textbf{41.18\,mN$\cdot$m} & \textbf{$-3.47\%$} & $\Delta/L{=}0.090$ & \textbf{$-38.8\%$} & \textbf{18.5} \\
+    \bottomrule
+    \end{tabular}
+  \end{center}
+  \vspace{2pt}
+}]
+
+\noindent\textbf{Locking-Free 3D Cylindrical Shell Construction.} Our independent reference (\texttt{cylindrical\_shell3d\_reference.py}) discretizes the cylindrical mid-surface into $96\times 36$ alternating-diagonal triangles ($10{,}476$ DOFs) with exact 2D plane-stress StVK membrane stiffness $D_m = Eh/(1-\nu^2)$ (eliminating volumetric locking at $\nu=0.45$) and curved-rest Grinspun dihedral bending $k_e = D_b|\bar{\mathbf{e}}|^2/(A_L + A_R)$ with exact signed rest angles $\bar{\theta}_e$ and a $C^2$ cubic opposite-wall contact barrier—containing \emph{zero Brazier energy terms}. Analytical gradients match FD to $7.0\times 10^{-10}$, ring ovalization matches $K_{\mathrm{oval}} = 9\pi D_b/R$ within $-1.89\%$, axial bending matches within $-2.01\%$, and small-deflection EB flexure matches within $+0.70\%$. All pre-buckling, peak, and deep post-buckled equilibria ($144^\circ\text{--}152^\circ$) converge strictly below tolerance, while six intermediate steps across the violent snap-through fold ($86^\circ\text{--}132^\circ$) are stabilized via proximal continuation.
+
+\newpage
+\begin{takeaway}[togSteel]{Candid Interpretation of Post-Buckling Drop Differences}
+Across both pure-bending shell benchmarks (Table~\ref{tab:s_phase12_matrix}), our $210$-DOF quadrupole rod predicts buckling onset within $2.9\text{--}10.4\%$ ($50\times$ fewer DOFs) and reproduces snap-through ($-27.3\text{--}31.2\%$ drop), capturing roughly half the deep multi-harmonic diamond-crease drop of full 3D shells ($-50.7\text{--}64.3\%$) because our conservative bore stop halts flattening at $59\%$ vs.\ $85\%$ for sharp shell creases. On Nomura et al.\ (2026), sliding-roller 3-point bending matches peak load within $-3.47\%$ ($41.18$ vs.\ $42.66$\,mN$\cdot$m; curve peak $-1.37\%$) and post-buckling drop ($-38.8\%$ vs.\ $-46.2\%$), while peaking earlier ($\Delta/L = 0.090$ vs.\ $0.219$) because a 1D centerline omits local radial wall indentation under the $3$\,mm blade.
+\end{takeaway}
+
+% ==============================================================================
+% PAGE 8: Fig. S7 (4x4 RealSense PhysTwin Gallery) + Table S6 + Sec S4.1
 % ==============================================================================
 \twocolumn[{%
   \section{Extended Real-World Galleries and Complete Benchmark Matrices}
@@ -648,6 +706,6 @@ Across all four real Intel RealSense D455 episodes (Table~\ref{tab:s_phystwin_pa
 \section{Reproducibility \& Verification Archive}
 \label{sec:s_repro}
 
-We include a self-contained anonymized source archive (\texttt{HermiteTwin\_Uni\_\-Anonymous\_\-Verification\_Code.zip}, scrubbed of all author metadata and local paths) with our automated \textbf{34-test GPU verification suite} (\texttt{pytest -v tests/test\_hermitetwin\_uni\_*.py}). All 34 tests pass on an RTX 4090 GPU in $121$\,s, certifying: (i)~FD gradients ($<1.75\times 10^{-6}$), (ii)~Theorem~1 zero-bias Brazier limit point ($\mathrm{d}M/\mathrm{d}\kappa|_{\kappa_{\mathrm{crit}}} = 0$, $C^1$ transition at $\zeta_s = 0.50$, $SO(2)$ twist invariance), (iii)~Theorem~2 Peano bounds ($0$ violations), $|\Delta\theta| < \pi$ wrap guard, BC ramp CCD, adversarial twist tunneling prevention, and 2D affinity ($\delta_{\mathrm{2D}} \equiv 0$), (iv)~barb self-locking ($\mu{=}0.85$), $\mu{=}0$ slip-off, and Coltraro proxy contact, and (v)~anisotropic $C^1$-3DGS autograd.
+We include a self-contained anonymized source archive (\texttt{HermiteTwin\_Uni\_\-Anonymous\_\-Verification\_Code.zip}, scrubbed of all author metadata and local paths) with our automated \textbf{36-test GPU verification suite} (\texttt{pytest -v tests/test\_hermitetwin\_uni\_*.py}). All 36 tests pass on an RTX 4090 GPU in $\approx 130$\,s, certifying: (i)~FD gradients ($<1.75\times 10^{-6}$), (ii)~Theorem~1 zero-bias Brazier limit point ($\mathrm{d}M/\mathrm{d}\kappa|_{\kappa_{\mathrm{crit}}} = 0$, $C^1$ transition at $\zeta_s = 0.50$, $SO(2)$ twist invariance), (iii)~Theorem~2 Peano bounds ($0$ violations), $|\Delta\theta| < \pi$ wrap guard, BC ramp CCD, adversarial twist tunneling prevention, and 2D affinity ($\delta_{\mathrm{2D}} \equiv 0$), (iv)~independent locking-free 3D cylindrical shell calibration ($<2.1\%$ bending, zero volumetric locking at $\nu=0.45$) and scale-invariant $E=200$\,GPa zero-tuning validation on Tanaka and Noguchi (2006), (v)~barb self-locking ($\mu{=}0.85$), $\mu{=}0$ slip-off, and Coltraro proxy contact, and (vi)~anisotropic $C^1$-3DGS autograd.
 
 \end{document}

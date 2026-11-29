@@ -1,4 +1,4 @@
-"""Academic hard baselines for SIGGRAPH Asia 2027 Tables 1, 2, 4, and 5.
+"""Academic hard baselines for HermiteTwin-Uni Tables 1 and 2 and Supplemental Tables.
 
 1. High-density 3D Nonlinear Volumetric Tetrahedral FEM (Stable Neo-Hookean, Warp 1.19 CUDA) — Ground Truth
 2. Classic Discrete Elastic Rods (DER, Bergou et al. 2008/2010) — Rigid-section 1D rod baseline

@@ -38,6 +38,7 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
     braz = json.loads((scratch_root / "siga_phase11_rigor" / "phase11_brazier_verification.json").read_text(encoding="utf-8"))
     ccd = json.loads((scratch_root / "siga_phase11_rigor" / "phase11_curved_ccd_stress.json").read_text(encoding="utf-8"))
     colt = json.loads((scratch_root / "siga_phase11_rigor" / "phase11_coltraro_pareto.json").read_text(encoding="utf-8"))
+    p12 = json.loads((scratch_root / "siga_phase12_validation" / "phase12_independent_tube_validation.json").read_text(encoding="utf-8"))
 
     print("=== 1. Formula-to-Code Algebraic Parity ===")
     _check("p_al = a2 * (k1 * k1 - k2 * k2) + wp.float64(2.0) * b2 * k1 * k2" in rod_py,
@@ -115,7 +116,13 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
         (f"{colt['mean_pareto_c1']['c1_1x_proxy_tf']['mean_fold_rmse_mm']:.2f}", "Coltraro C1 1x+TF fold 40.26"),
         (f"{colt['per_fabric']['denim']['c1']['c1_1x_proxy_tf']['fold_rmse_mm']:.2f}", "Coltraro Denim C1 fold 24.12"),
         (f"{colt['per_fabric']['polyester']['c1']['c1_1x_proxy_tf']['fold_rmse_mm']:.2f}", "Coltraro Polyester C1 fold 56.81"),
-        ("34/34", "Automated 34/34 GPU tests"),
+        ("36/36", "Automated 36/36 GPU/CPU tests"),
+        (f"{p12['canonical_silicone_tube']['locking_free_3d_shell']['m_peak_mnm']:.2f}", "Phase 12 10,476-DOF 3D shell peak 20.23"),
+        (f"{p12['canonical_silicone_tube']['locking_free_3d_shell']['post_buckling_drop_pct']:.1f}", "Phase 12 3D shell drop 64.3%"),
+        (f"{p12['benchmark_summary']['tanaka2006_peak_err_clamped_pct']:.2f}", "Phase 12 Tanaka 2006 zero-tuning err +2.94%"),
+        (f"{abs(p12['benchmark_summary']['nomura2026_h1p5_FL_err_vs_exp_pct']):.2f}", "Phase 12 Nomura 2026 zero-tuning err -3.47%"),
+        (f"{p12['benchmark_summary']['nomura2026_h1p5_ours_drop_pct']:.1f}", "Phase 12 Nomura 2026 ours drop 38.8%"),
+        ("46.2", "Phase 12 Nomura 2026 exp drop 46.2%"),
         ("18.72", "Reconciled PhysTwin single_lift_cloth_1 Chamfer 18.72"),
         ("55.59", "Reconciled PhysTwin single_lift_cloth_1 L2 55.59"),
         ("3.53", "Disclosed adversarial Curved CCD 3.53s wall time"),
@@ -136,7 +143,10 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
         ("40.26", "Supplement Coltraro C1 1x+TF fold 40.26"),
         ("52.58", "Supplement Coltraro C0 1x fold 52.58"),
         ("35.26", "Supplement Coltraro C0 4x fold 35.26"),
-        ("34-test", "Supplement 34-test GPU archive"),
+        ("20.23", "Supplement Phase 12 3D shell peak 20.23"),
+        ("6,970.1", "Supplement Phase 12 Tanaka zero-tuning peak 6,970.1"),
+        ("41.18", "Supplement Phase 12 Nomura zero-tuning F*L 41.18"),
+        ("36-test", "Supplement 36-test GPU archive"),
     ]:
         _check(tok in supp_tex, f"supplemental.tex contains verified value {tok} ({desc})", failures)
 
@@ -146,7 +156,7 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
         (r"\b52\.85\b", "stale 52.85 C0 fold"),
         (r"\b40\.24\b", "stale 40.24 C1 fold"),
         (r"\b57\.66\b|\b57\.7\b", "stale 57.66/57.7 Polyester fold"),
-        (r"27/27|27-test|32/32|32-test", "stale 27/32-test count"),
+        (r"27/27|27-test|32/32|32-test|34/34|34-test", "stale 27/32/34-test count"),
         (r"\b19\.07\b|\b18\.10\b|\b56\.05\b|\b55\.14\b", "stale unreconciled single_lift_cloth_1 numbers"),
         (r"\+3\.42", "stale +3.42 dB (should be +3.43 dB)"),
     ]
@@ -175,7 +185,7 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
             cited_keys.add(k.strip())
     missing = sorted(cited_keys - bib_keys)
     _check(len(missing) == 0, f"All {len(cited_keys)} \\cite keys exist in references.bib (missing={missing})", failures)
-    for req_key in ["li2010elastic", "ferguson2023highorder", "martin2010unified", "brazier1927flexure", "coltraro2025cloth", "jiang2025phystwin"]:
+    for req_key in ["li2010elastic", "ferguson2021rigid", "ferguson2023highorder", "tanaka2006brazier", "nomura2026bending", "martin2010unified", "brazier1927flexure", "coltraro2025cloth", "jiang2025phystwin"]:
         _check(req_key in cited_keys, f"Required citation '\\cite{{{req_key}}}' actively cited in main.tex", failures)
 
     # Ensure zero stray markdown backticks in LaTeX!
