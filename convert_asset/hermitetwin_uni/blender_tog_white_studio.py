@@ -473,10 +473,9 @@ def render_tog_scene(
             bpy.ops.render.render(write_still=True)
 
     elif scene_name == "hero1_kink_macro":
-        # Dedicated 4K square macro close-up aimed dynamically at the exact peak-ovalization Brazier kink apex!
+        # Dedicated macro close-up aimed dynamically at the exact peak-ovalization Brazier kink apex (supports keyframe & dynamic sequence!)
         v44 = data["ours_V"][44]
         ov44 = data["ours_ov"][44]
-        # Take the upper peak-kink cluster (vertices with top 15% ovalization and Z > median Z)
         z_med = float(np.median(v44[:, 2]))
         hi = np.where((ov44 >= float(np.quantile(ov44, 0.88))) & (v44[:, 2] >= z_med))[0]
         if len(hi) == 0:
@@ -485,23 +484,28 @@ def render_tog_scene(
         tgt1m = (float(apex[0]), float(apex[1]), float(apex[2]))
         _setup_white_tog_studio(floor_z=float(v44[:, 2].min()) - 0.08, target_xyz=tgt1m, scale=0.45, transparent_bg=transparent_bg)
         eye1m = (tgt1m[0] - 0.048, tgt1m[1] - 0.125, tgt1m[2] + 0.042)
-        _setup_camera(eye1m, tgt1m, lens_mm=80.0)
+        cam1m = _setup_camera(eye1m, tgt1m, lens_mm=80.0)
         m_ours = _make_satin_silicone_material("OursTerracottaMacro", (0.58, 0.18, 0.04), use_strain_vc=True, roughness=0.22, sss=0.22)
         obj_o = _create_mesh_object("Ours_Tube_Macro", v44, data["ours_F"], m_ours, offset_xyz=(0.0, 0.0, 0.0))
-        _update_mesh_vertices(obj_o, v44, offset_xyz=(0.0, 0.0, 0.0), strain_vals=ov44, strain_max=0.58, base_rgb=(0.58, 0.18, 0.04), peak_rgb=(0.48, 0.02, 0.015))
-        bpy.context.scene.render.filepath = str(out_dir / f"{scene_name}{kf_suffix}")
-        bpy.ops.render.render(write_still=True)
+        n_tot = len(data["ours_V"])
+        # Focus dynamic macro on the peak buckling & rebound window [18..78]
+        f_list = [44] if keyframe_only else list(range(16, min(n_tot, 80), max(1, frame_stride)))
+        for out_i, fi in enumerate(f_list):
+            _apply_orbit(cam1m, eye1m, tgt1m, out_i, len(f_list))
+            _update_mesh_vertices(obj_o, data["ours_V"][fi], offset_xyz=(0.0, 0.0, 0.0), strain_vals=data["ours_ov"][fi], strain_max=0.58, base_rgb=(0.58, 0.18, 0.04), peak_rgb=(0.48, 0.02, 0.015))
+            bpy.context.scene.render.filepath = str(out_dir / f"{scene_name}{kf_suffix}") if keyframe_only else str(frames_dir / f"frame_{out_i:04d}.png")
+            bpy.ops.render.render(write_still=True)
 
     elif scene_name == "hero6_barb_macro":
-        # Dedicated 4K square macro close-up right onto the left 3-olive borosilicate glass barb & expanded cuff!
+        # Dedicated macro close-up right onto the left 3-olive borosilicate glass barb & expanded cuff (supports keyframe & dynamic sequence!)
         ba_orig, bb_orig, b_axis = data["barb_a_orig"], data["barb_b_orig"], data["barb_axis"]
-        kf6 = min(46, len(data["Va"]) - 1) if len(data["Va"]) >= 64 else (len(data["Va"]) - 1)
-        # Left barb (barb_b_orig has negative X in hero6!) — center macro lens directly on barb-to-cuff junction
+        n_tot = len(data["Va"])
+        kf6 = min(46, n_tot - 1) if n_tot >= 64 else (n_tot - 1)
         left_barb = bb_orig if float(bb_orig[0]) < float(ba_orig[0]) else ba_orig
         tgt6m = (float(left_barb[0]), float(left_barb[1]), float(left_barb[2]) - 0.014)
         _setup_white_tog_studio(floor_z=0.0, target_xyz=tgt6m, scale=0.45, transparent_bg=transparent_bg, glass_negative_flags=True)
         eye6m = (tgt6m[0] - 0.022, tgt6m[1] - 0.145, tgt6m[2] + 0.016)
-        _setup_camera(eye6m, tgt6m, lens_mm=86.0)
+        cam6m = _setup_camera(eye6m, tgt6m, lens_mm=86.0)
         m_glass = _make_crystal_borosilicate_material("CrystalCondenserMacro")
         m_a = _make_satin_silicone_material("LabHoseAmberMacro", (0.56, 0.17, 0.03), use_strain_vc=True, roughness=0.22, sss=0.22)
         m_b = _make_satin_silicone_material("LabHoseSageMacro", (0.025, 0.22, 0.18), use_strain_vc=True, roughness=0.22, sss=0.20)
@@ -514,12 +518,15 @@ def render_tog_scene(
         jk = bpy.context.active_object; jk.data.polygons.foreach_set("use_smooth", [True]*len(jk.data.polygons)); jk.data.materials.append(m_glass)
         bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.0052, depth=0.255, location=tuple(p_mid.tolist()), rotation=c_rot)
         inn = bpy.context.active_object; inn.data.polygons.foreach_set("use_smooth", [True]*len(inn.data.polygons)); inn.data.materials.append(m_glass)
-        obj_a = _create_mesh_object("BraidedHoseAM", data["Va"][kf6], data["Fa"], m_a)
-        obj_b = _create_mesh_object("BraidedHoseBM", data["Vb"][kf6], data["Fb"], m_b)
-        _update_mesh_vertices(obj_a, data["Va"][kf6], strain_vals=np.maximum(data["ova"][kf6], data["hpa"][kf6]), strain_max=0.68, base_rgb=(0.56, 0.17, 0.03), peak_rgb=(0.48, 0.025, 0.015))
-        _update_mesh_vertices(obj_b, data["Vb"][kf6], strain_vals=np.maximum(data["ovb"][kf6], data["hpb"][kf6]), strain_max=0.68, base_rgb=(0.025, 0.22, 0.18), peak_rgb=(0.46, 0.04, 0.025))
-        bpy.context.scene.render.filepath = str(out_dir / f"{scene_name}{kf_suffix}")
-        bpy.ops.render.render(write_still=True)
+        obj_a = _create_mesh_object("BraidedHoseAM", data["Va"][0], data["Fa"], m_a)
+        obj_b = _create_mesh_object("BraidedHoseBM", data["Vb"][0], data["Fb"], m_b)
+        f_list = [kf6] if keyframe_only else list(range(0, min(n_tot, 64), max(1, frame_stride)))
+        for out_i, fi in enumerate(f_list):
+            _apply_orbit(cam6m, eye6m, tgt6m, out_i, len(f_list))
+            _update_mesh_vertices(obj_a, data["Va"][fi], strain_vals=np.maximum(data["ova"][fi], data["hpa"][fi]), strain_max=0.68, base_rgb=(0.56, 0.17, 0.03), peak_rgb=(0.48, 0.025, 0.015))
+            _update_mesh_vertices(obj_b, data["Vb"][fi], strain_vals=np.maximum(data["ovb"][fi], data["hpb"][fi]), strain_max=0.68, base_rgb=(0.025, 0.22, 0.18), peak_rgb=(0.46, 0.04, 0.025))
+            bpy.context.scene.render.filepath = str(out_dir / f"{scene_name}{kf_suffix}") if keyframe_only else str(frames_dir / f"frame_{out_i:04d}.png")
+            bpy.ops.render.render(write_still=True)
 
     elif scene_name == "hero5":
         # Plush 10x10 C1 Woven Slate-Indigo Linen + Tailored Pleated Circular Collar + 12 Brushed-Brass Grommets!
