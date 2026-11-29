@@ -72,3 +72,32 @@ def test_real_downloaded_phystwin_and_coltraro_loaders() -> None:
     )
     assert seq.grid_xyz.shape == (30, 3, 4, 3) and 0.35 < seq.width_m < 0.45 and 0.25 < seq.height_m < 0.33
 
+
+def test_tension_field_shell_warp_gradient_fd_parity() -> None:
+    """SO(3)-invariant Pipkin-Steigmann Tension-Field shell kernel matches central finite differences < 1e-5."""
+    from convert_asset.deformable_v08_hermite.bicubic_hermite_shell import build_hermite_shell_mesh
+    from convert_asset.hermitetwin_uni.shell_kl_warp import WarpKirchhoffLoveShellSolver
+
+    mesh = build_hermite_shell_mesh(nx=2, ny=2, length_u_m=0.30, length_v_m=0.30, area_density_kg_m2=0.20, origin_xyz=(0.0, 0.0, 0.0))
+    sol = WarpKirchhoffLoveShellSolver(mesh, membrane_rigidity=200.0, bending_rigidity=0.002, compression_scale=0.05)
+    rng = np.random.default_rng(17)
+    q = mesh.rest_q.copy()
+    # Mixed tension-compression state (lam1 > 0 > lam2)
+    q[:, 0] *= 1.06
+    q[:, 1] *= 0.84
+    q[:, 2] += rng.normal(0.0, 0.012, size=len(q))
+    _, _, g, K = sol.eval_energy_grad_stiffness_sparse(q, compute_stiffness=True)
+    assert K is not None and K.nnz > 0
+    eps = 1e-6
+    qf = q.ravel()
+    max_rel = 0.0
+    for idx in range(0, len(qf), 6):
+        qp = qf.copy(); qp[idx] += eps
+        qm = qf.copy(); qm[idx] -= eps
+        ep, ebp, _, _ = sol.eval_energy_grad_stiffness_sparse(qp, compute_stiffness=False)
+        em, ebm, _, _ = sol.eval_energy_grad_stiffness_sparse(qm, compute_stiffness=False)
+        fd = ((ep + ebp) - (em + ebm)) / (2.0 * eps)
+        max_rel = max(max_rel, abs(fd - g[idx]) / max(abs(fd), 1e-6))
+    assert max_rel < 1e-5
+
+

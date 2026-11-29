@@ -47,6 +47,7 @@ if _HAS_WARP:
         cm: wp.float64,
         cb: wp.float64,
         nu: wp.float64,
+        comp_scale: wp.float64,
         energy_mem_out: wp.array(dtype=wp.float64),
         energy_bend_out: wp.array(dtype=wp.float64),
         grad_out: wp.array(dtype=wp.float64),  # (3 * n_vec_dofs,)
@@ -61,13 +62,14 @@ if _HAS_WARP:
         one = wp.float64(1.0)
         two = wp.float64(2.0)
         half = wp.float64(0.5)
+        zero = wp.float64(0.0)
         w = quad_w[qi]
 
-        a1 = wp.vec3d(wp.float64(0.0), wp.float64(0.0), wp.float64(0.0))
-        a2 = wp.vec3d(wp.float64(0.0), wp.float64(0.0), wp.float64(0.0))
-        xuu = wp.vec3d(wp.float64(0.0), wp.float64(0.0), wp.float64(0.0))
-        xuv = wp.vec3d(wp.float64(0.0), wp.float64(0.0), wp.float64(0.0))
-        xvv = wp.vec3d(wp.float64(0.0), wp.float64(0.0), wp.float64(0.0))
+        a1 = wp.vec3d(zero, zero, zero)
+        a2 = wp.vec3d(zero, zero, zero)
+        xuu = wp.vec3d(zero, zero, zero)
+        xuv = wp.vec3d(zero, zero, zero)
+        xvv = wp.vec3d(zero, zero, zero)
 
         e_off = e * 16
         q_off = qi * 16
@@ -84,12 +86,41 @@ if _HAS_WARP:
         E22 = half * (wp.dot(a2, a2) - one)
         E12 = half * wp.dot(a1, a2)
 
-        w_mem = half * cm * (E11 * E11 + E22 * E22 + two * nu * E11 * E22 + two * (one - nu) * E12 * E12)
-        wp.atomic_add(energy_mem_out, 0, w * w_mem)
+        if comp_scale >= wp.float64(0.9999):
+            w_mem = half * cm * (E11 * E11 + E22 * E22 + two * nu * E11 * E22 + two * (one - nu) * E12 * E12)
+            S11 = cm * (E11 + nu * E22) * w
+            S22 = cm * (E22 + nu * E11) * w
+            S12 = cm * (one - nu) * E12 * w
+        else:
+            # SO(3)-invariant C1 Pipkin-Steigmann Tension-Field membrane energy (full tension, softened textile compression!)
+            tr_e = E11 + E22
+            d_e = E11 - E22
+            delta = wp.sqrt(d_e * d_e + wp.float64(4.0) * E12 * E12 + wp.float64(1.0e-20))
+            lam1 = half * (tr_e + delta)
+            lam2 = half * (tr_e - delta)
+            l1p = wp.max(lam1, zero)
+            l2p = wp.max(lam2, zero)
+            P11 = zero
+            P22 = zero
+            P12 = zero
+            if lam2 >= zero:
+                P11 = E11
+                P22 = E22
+                P12 = E12
+            elif lam1 > zero:
+                alpha_p = lam1 / delta
+                P11 = alpha_p * (E11 - lam2)
+                P22 = alpha_p * (E22 - lam2)
+                P12 = alpha_p * E12
+            omc = one - comp_scale
+            w_base = half * cm * comp_scale * (E11 * E11 + E22 * E22 + two * nu * E11 * E22 + two * (one - nu) * E12 * E12)
+            w_pos = half * cm * omc * (l1p * l1p + l2p * l2p)
+            w_mem = w_base + w_pos
+            S11 = cm * (comp_scale * (E11 + nu * E22) + omc * P11) * w
+            S22 = cm * (comp_scale * (E22 + nu * E11) + omc * P22) * w
+            S12 = cm * (comp_scale * (one - nu) * E12 + omc * P12) * w
 
-        S11 = cm * (E11 + nu * E22) * w
-        S22 = cm * (E22 + nu * E11) * w
-        S12 = cm * (one - nu) * E12 * w
+        wp.atomic_add(energy_mem_out, 0, w * w_mem)
         dWm_da1 = a1 * S11 + a2 * S12
         dWm_da2 = a2 * S22 + a1 * S12
 
@@ -260,6 +291,7 @@ if _HAS_WARP:
         cm: wp.float64,
         cb: wp.float64,
         nu: wp.float64,
+        comp_scale: wp.float64,
         block_vals: wp.array(dtype=wp.float64),  # (n_unique_blocks * 9,) O(n_elems) sparse GPU buffer!
     ):
         """O(n_elems) memory parallel Warp CUDA sparse block assembly for 2D C1 Kirchhoff-Love GN stiffness."""
@@ -292,12 +324,38 @@ if _HAS_WARP:
 
         E11 = half * (wp.dot(a1, a1) - one)
         E22 = half * (wp.dot(a2, a2) - one)
-        S11 = cm * (E11 + nu * E22)
-        S22 = cm * (E22 + nu * E11)
+        E12 = half * wp.dot(a1, a2)
+        if comp_scale >= wp.float64(0.9999):
+            S11 = cm * (E11 + nu * E22)
+            S22 = cm * (E22 + nu * E11)
+            cm_eff = cm
+        else:
+            tr_e = E11 + E22
+            d_e = E11 - E22
+            delta = wp.sqrt(d_e * d_e + wp.float64(4.0) * E12 * E12 + wp.float64(1.0e-20))
+            lam1 = half * (tr_e + delta)
+            lam2 = half * (tr_e - delta)
+            P11 = zero
+            P22 = zero
+            pos_frac = zero
+            if lam2 >= zero:
+                P11 = E11
+                P22 = E22
+                pos_frac = one
+            elif lam1 > zero:
+                alpha_p = lam1 / delta
+                P11 = alpha_p * (E11 - lam2)
+                P22 = alpha_p * (E22 - lam2)
+                pos_frac = half
+            omc = one - comp_scale
+            S11 = cm * (comp_scale * (E11 + nu * E22) + omc * P11)
+            S22 = cm * (comp_scale * (E22 + nu * E11) + omc * P22)
+            cm_eff = cm * (comp_scale + omc * pos_frac)
+
         s11_pos = wp.max(S11, zero) * w
         s22_pos = wp.max(S22, zero) * w
 
-        cm_w = cm * w
+        cm_w = cm_eff * w
         cb_w = cb * w
         c_sh_m = wp.float64(2.0) * (one - nu) * cm_w
         c_sh_b = wp.float64(2.0) * (one - nu) * cb_w
@@ -370,6 +428,7 @@ class WarpKirchhoffLoveShellSolver:
         bending_rigidity: float = 0.015,
         poissons_ratio: float = 0.32,
         rayleigh_damping: float = 0.012,
+        compression_scale: float = 1.0,
         device: str = "cuda:0",
     ) -> None:
         if not _HAS_WARP:
@@ -380,6 +439,7 @@ class WarpKirchhoffLoveShellSolver:
         self.bending_rigidity = float(bending_rigidity)
         self.poissons_ratio = float(poissons_ratio)
         self.rayleigh_damping = float(rayleigh_damping)
+        self.compression_scale = float(compression_scale)
         self.device = device if wp.is_cuda_available() else "cpu"
 
         self.n_elems = int(mesh.elem_dof_indices.shape[0])
@@ -495,6 +555,7 @@ class WarpKirchhoffLoveShellSolver:
                 cm,
                 cb,
                 nu,
+                self.compression_scale,
                 self._wp_emem,
                 self._wp_ebend,
                 self._wp_grad,
@@ -525,6 +586,7 @@ class WarpKirchhoffLoveShellSolver:
                     cm,
                     cb,
                     nu,
+                    self.compression_scale,
                     self._wp_block_vals,
                 ],
                 device=self.device,

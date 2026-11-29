@@ -395,12 +395,14 @@ class WarpBrazierRodSolver:
         if not param_overrides:
             return sp.ea_n, sp.ei0_nm2, sp.gj0_nm2, sp.k_hoop_n, sp.k_oval_n
         e_scale = float(param_overrides.get("E_scale", 1.0))
+        ea_scale = float(param_overrides.get("EA_scale", e_scale))
+        ei_scale = float(param_overrides.get("EI_scale", e_scale))
         g_scale = float(param_overrides.get("G_scale", 1.0))
         kh_scale = float(param_overrides.get("K_hoop_scale", 1.0))
         ko_scale = float(param_overrides.get("K_oval_scale", 1.0))
         return (
-            sp.ea_n * e_scale,
-            sp.ei0_nm2 * e_scale,
+            sp.ea_n * ea_scale,
+            sp.ei0_nm2 * ei_scale,
             sp.gj0_nm2 * g_scale,
             sp.k_hoop_n * kh_scale,
             sp.k_oval_n * ko_scale,
