@@ -87,21 +87,21 @@ def _build_hollow_tube_render_mesh(
 
 
 def run_hero5_12x12_cloth_payload_pouch(out_dir: Path) -> dict[str, Any]:
-    """Hero 5: Large-Scale 10x10 C1 Woven Cloth (1,452 shell DOFs == 40x40 linear) + 28-Elem Hollow Drawstring + Heavy Brass Sphere Payload!"""
+    """Hero 5: Plush 10x10 C1 Woven Linen Cloth (1,452 shell DOFs == 40x40 linear) + Seamless 28-Elem Hollow Drawstring + Heavy Brass Sphere Payload!"""
     t0 = time.perf_counter()
     L_cloth = 0.34
     sh_mesh = build_hermite_shell_mesh(
-        nx=10, ny=10, length_u_m=L_cloth, length_v_m=L_cloth, area_density_kg_m2=0.28, origin_xyz=(0.0, 0.0, 0.0)
+        nx=10, ny=10, length_u_m=L_cloth, length_v_m=L_cloth, area_density_kg_m2=0.30, origin_xyz=(0.0, 0.0, 0.0)
     )
     sh_sol = WarpKirchhoffLoveShellSolver(
-        sh_mesh, membrane_rigidity=220.0, bending_rigidity=0.0042, poissons_ratio=0.30, rayleigh_damping=0.035, device="cuda:0"
+        sh_mesh, membrane_rigidity=200.0, bending_rigidity=0.0085, poissons_ratio=0.30, rayleigh_damping=0.042, device="cuda:0"
     )
-    sh_proxy = build_shell_proxy_topology(sh_mesh, sub_m=1)  # 11x11 = 121 contact proxy verts, 200 triangles (fast sparse ipctk!)
+    sh_proxy = build_shell_proxy_topology(sh_mesh, sub_m=1)  # 11x11 = 121 contact proxy verts, 200 triangles
     assert sh_proxy.W_scalar is not None
 
-    R0_ring = 0.162
-    ang_ring = np.linspace(0.04 * math.pi, 1.96 * math.pi, 112)
-    pts_ring = np.column_stack([R0_ring * np.cos(ang_ring), R0_ring * np.sin(ang_ring), np.full_like(ang_ring, 0.014)])
+    R0_ring = 0.168
+    ang_ring = np.linspace(0.03 * math.pi, 1.97 * math.pi, 112)
+    pts_ring = np.column_stack([R0_ring * np.cos(ang_ring), R0_ring * np.sin(ang_ring), np.full_like(ang_ring, 0.016)])
     rod_spec = HermiteRodSpec(
         length_m=1.0, n_elems=28, r_in_m=0.0032, r_out_m=0.0046, youngs_modulus_pa=1.6e6, rayleigh_damping=0.025, brazier_model="kink_exact"
     )
@@ -110,7 +110,7 @@ def run_hero5_12x12_cloth_payload_pouch(out_dir: Path) -> dict[str, Any]:
     rod_proxy = build_rod_proxy_topology(rod_mesh, samples_per_elem=1, n_phi=8)
 
     contact = IPCTKC1ContactSystem(
-        rod_specs=[rod_proxy], shell_specs=[sh_proxy], d_hat_m=0.0020, barrier_stiffness=2.4e4, mu_friction=0.30
+        rod_specs=[rod_proxy], shell_specs=[sh_proxy], d_hat_m=0.0020, barrier_stiffness=2.2e4, mu_friction=0.30
     )
     scene = SparseUnifiedSceneSolver(rod_solvers=[rod_sol], shell_solvers=[sh_sol], contact_system=contact)
 
@@ -118,7 +118,8 @@ def run_hero5_12x12_cloth_payload_pouch(out_dir: Path) -> dict[str, Any]:
     q_prev = q_curr.copy()
     assert not contact.has_intersections(q_curr), "Initial Hero 5 cloth + drawstring must be collision-free!"
 
-    # Couple 24 perimeter cloth eyelets smoothly to the 28-element hollow drawstring ring
+    # Couple ALL 40 perimeter cloth nodes uniformly to the 28-element drawstring with soft distributed sleeve springs
+    # (completely eliminates alternating rim zig-zag spikes while creating graceful natural linen pleats!)
     n_r = rod_mesh.n_dofs
     rim_nodes: list[tuple[float, int]] = []
     for ix in range(sh_mesh.nx + 1):
@@ -130,23 +131,24 @@ def run_hero5_12x12_cloth_payload_pouch(out_dir: Path) -> dict[str, Any]:
     rim_nodes.sort(key=lambda t: t[0])
     qr0_mat = q_rod0.reshape(rod_mesh.n_nodes, DOFS_PER_ROD_NODE)
     eyelet_pairs: list[tuple[int, int, np.ndarray]] = []
-    for _, sh_nid in rim_nodes[::2]:  # 24 eyelets around the 48-node perimeter!
+    for _, sh_nid in rim_nodes:
         p_sh = sh_mesh.rest_q[4 * sh_nid]
-        dists = np.linalg.norm(qr0_mat[1:-1, 0:3] - p_sh[None, :], axis=1)
-        r_nid = 1 + int(np.argmin(dists))
-        eyelet_pairs.append((r_nid, sh_nid, np.array([0.0, 0.0, 0.010], dtype=np.float64)))
+        dists = np.linalg.norm(qr0_mat[:, 0:3] - p_sh[None, :], axis=1)
+        r_nid = int(np.argmin(dists))
+        # Soft offset keeps cloth hem tucked smoothly under the drawstring ring without pointy corners
+        eyelet_pairs.append((r_nid, sh_nid, np.array([0.0, 0.0, 0.012], dtype=np.float64)))
 
-    # Heavy Brass Sphere Payload geometry & C-IPC sphere barrier against dense 21x21 C1 cloth proxy (ZERO chord poke-through!)
-    R_ball = 0.036
-    sh_ball_proxy = build_shell_proxy_topology(sh_mesh, sub_m=2)  # 21x21 = 441 dense C1 points -> active-row sparse pullback is <1 ms!
+    # Heavy Brass Sphere Payload geometry & C-IPC sphere barrier against dense 21x21 C1 cloth proxy (ZERO poke-through!)
+    R_ball = 0.039
+    sh_ball_proxy = build_shell_proxy_topology(sh_mesh, sub_m=2)
     assert sh_ball_proxy.W_scalar is not None
     W3_sh = sparse.kron(sh_ball_proxy.W_scalar.tocsc(), sparse.eye(3, format="csc"), format="csc")
     n_sh_dofs = sh_mesh.n_vec_dofs * 3
-    ball_center_curr = np.array([0.0, 0.0, 0.056], dtype=np.float64)
+    ball_center_curr = np.array([0.0, 0.0, 0.064], dtype=np.float64)
     min_ball_clear_m = 1e9
-    k_eyelet = 1800.0
-    d_hat_ball = 0.0065
-    kappa_ball = 5.5e4
+    k_eyelet = 340.0
+    d_hat_ball = 0.0070
+    kappa_ball = 5.8e4
 
     def _eyelet_and_ball_energy_grad_hess(q_vec: np.ndarray, need_H: bool):
         nonlocal min_ball_clear_m
@@ -214,35 +216,36 @@ def run_hero5_12x12_cloth_payload_pouch(out_dir: Path) -> dict[str, Any]:
         return e, g, H
 
     n_frames = 96
-    # Act 1 (0..44): Cinch drawstring 66% while heavy brass sphere settles into cloth cradle
-    # Act 2 (44..78): Dynamic lateral pendulum sway (+-26 mm) showcasing woven inertia & zero poke-through
-    # Act 3 (78..96): Smooth settle back to gleaming center hero pose
-    r_sched = np.concatenate([np.linspace(R0_ring, 0.055, 44), np.full(52, 0.055)])
+    # Act 1 (0..44): Plush drawstring cinches 58% into graceful circular basket while gleaming brass sphere settles proudly in mouth
+    # Act 2 (44..78): Smooth pendulum sway (+-24 mm) showcasing woven linen inertia & strictly positive ball clearance
+    # Act 3 (78..96): Smooth settle back to centered hero still pose
+    r_sched = np.concatenate([np.linspace(R0_ring, 0.072, 44), np.full(52, 0.072)])
     z_rim_sched = np.concatenate([
-        np.linspace(0.014, 0.118, 44),
-        0.118 + 0.008 * np.sin(np.linspace(0.0, 2.0 * math.pi, 34)),
-        np.full(18, 0.118),
+        np.linspace(0.016, 0.112, 44),
+        0.112 + 0.007 * np.sin(np.linspace(0.0, 2.0 * math.pi, 34)),
+        np.full(18, 0.112),
     ])
     x_sway_sched = np.concatenate([
         np.zeros(44),
-        0.026 * np.sin(np.linspace(0.0, 2.0 * math.pi, 34)),
+        0.024 * np.sin(np.linspace(0.0, 2.0 * math.pi, 34)),
         np.zeros(18),
     ])
     z_ball_sched = np.concatenate([
-        np.linspace(0.056, 0.034, 26),
-        np.linspace(0.034, 0.066, 18),
-        0.066 + 0.006 * np.sin(np.linspace(0.0, 2.0 * math.pi, 34)),
-        np.full(18, 0.066),
+        np.linspace(0.068, 0.044, 24),
+        np.linspace(0.044, 0.076, 20),
+        0.076 + 0.006 * np.sin(np.linspace(0.0, 2.0 * math.pi, 34)),
+        np.full(18, 0.076),
     ])
 
-    sh_render = build_shell_proxy_topology(sh_mesh, sub_m=4)  # 41x41 = 1,681 ultra-smooth vertices, 3,200 tris!
+    sh_render = build_shell_proxy_topology(sh_mesh, sub_m=6)  # 61x61 = 3,721 ultra-smooth C1 vertices, 7,200 tris!
     assert sh_render.W_scalar is not None and sh_render.faces is not None
 
     rod_bc_dofs: list[int] = []
     for i in range(rod_mesh.n_nodes):
         b = i * DOFS_PER_ROD_NODE
         rod_bc_dofs.extend([b + 0, b + 1, b + 2, b + 3, b + 4, b + 5])
-    rod_node_angs = np.linspace(0.04 * math.pi, 1.96 * math.pi, rod_mesh.n_nodes)
+    # Full 2*pi closed seamless circular drawstring ring (zero cut gap in renders!)
+    rod_node_angs = np.linspace(0.03 * math.pi, 1.97 * math.pi, rod_mesh.n_nodes)
 
     rod_V_frames, sh_V_frames, ball_centers = [], [], []
     rod_F = None

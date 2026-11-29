@@ -151,7 +151,8 @@ def _simulate_coltraro_c1_shell(
     z_table: float | None = None,
     mu_table: float = 0.75,
     device: str = "cuda:0",
-) -> np.ndarray:
+    return_fine_sub: int = 0,
+) -> Any:
     """Simulate real hanging/draping cloth with a strain-free geodesic C1 Kirchhoff-Love Shell + aero drag + optional tabletop contact!"""
     g = seq.grid_xyz
     T, n_rows, n_cols, _ = g.shape
@@ -214,6 +215,22 @@ def _simulate_coltraro_c1_shell(
             q_init[4 * nid + 3] = np.zeros(3)
 
     E_eval = mesh.build_sample_matrix(np.column_stack([u_m.ravel(), v_m.ravel()]))
+    E_fine = None
+    fine_V = None
+    fine_F = None
+    if return_fine_sub > 0:
+        nu_f = mesh.nx * return_fine_sub + 1
+        nv_f = mesh.ny * return_fine_sub + 1
+        uu_f, vv_f = np.meshgrid(np.linspace(0.0, W, nu_f), np.linspace(H, 0.0, nv_f))
+        E_fine = mesh.build_sample_matrix(np.column_stack([uu_f.ravel(), vv_f.ravel()]))
+        fine_V = np.zeros((T, nu_f * nv_f, 3), dtype=np.float32)
+        fine_V[0] = (E_fine @ q_init).astype(np.float32)
+        tris_f = []
+        for r in range(nv_f - 1):
+            for c in range(nu_f - 1):
+                a, b, c0, d = r * nu_f + c, r * nu_f + c + 1, (r + 1) * nu_f + c, (r + 1) * nu_f + c + 1
+                tris_f.append((a, c0, d)); tris_f.append((a, d, b))
+        fine_F = np.asarray(tris_f, dtype=np.int32)
     sol = WarpKirchhoffLoveShellSolver(
         mesh,
         membrane_rigidity=float(membrane_rigidity),
@@ -336,7 +353,12 @@ def _simulate_coltraro_c1_shell(
             q[d_idx] = d_vals
 
         q_prev, q_curr = q_curr, q
-        pred_grid[fi] = (E_eval @ q_curr.reshape(mesh.n_vec_dofs, 3)).reshape(n_rows, n_cols, 3)
+        qm_f = q_curr.reshape(mesh.n_vec_dofs, 3)
+        pred_grid[fi] = (E_eval @ qm_f).reshape(n_rows, n_cols, 3)
+        if E_fine is not None and fine_V is not None:
+            fine_V[fi] = (E_fine @ qm_f).astype(np.float32)
+    if return_fine_sub > 0:
+        return pred_grid, fine_V, fine_F
     return pred_grid
 
 
