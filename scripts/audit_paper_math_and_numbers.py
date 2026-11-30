@@ -37,8 +37,10 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
 
     braz = json.loads((scratch_root / "siga_phase11_rigor" / "phase11_brazier_verification.json").read_text(encoding="utf-8"))
     ccd = json.loads((scratch_root / "siga_phase11_rigor" / "phase11_curved_ccd_stress.json").read_text(encoding="utf-8"))
-    colt = json.loads((scratch_root / "siga_phase11_rigor" / "phase11_coltraro_pareto.json").read_text(encoding="utf-8"))
+    colt = json.loads((scratch_root / "siga_phase13_upgrades" / "phase13_coltraro_expanded_pareto.json").read_text(encoding="utf-8"))
     p12 = json.loads((scratch_root / "siga_phase12_validation" / "phase12_independent_tube_validation.json").read_text(encoding="utf-8"))
+    p13n = json.loads((scratch_root / "siga_phase13_upgrades" / "phase13_nomura_outer_wall_and_shell3d.json").read_text(encoding="utf-8"))
+    p13g = json.loads((scratch_root / "siga_phase13_upgrades" / "phase13_real_3dgs_phystwin.json").read_text(encoding="utf-8"))
 
     print("=== 1. Formula-to-Code Algebraic Parity ===")
     _check("p_al = a2 * (k1 * k1 - k2 * k2) + wp.float64(2.0) * b2 * k1 * k2" in rod_py,
@@ -90,6 +92,12 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
            "ipctk_c1_contact.py implements exact Theorem 2 Peano bound 1/8 * r0 * (psi^2*U_max + 2*psi*dU)", failures)
     _check(r"\Psi_{p,ab}^2 U_{\max,p} + 2\Psi_{p,ab}\Delta U_{p,ab}" in main_tex,
            "main.tex Theorem 2 matches exact Peano bound formula", failures)
+    _check("exact chain-rule Hessian" not in main_tex and "exact chain-rule Hessian" not in supp_tex,
+           "Zero 'exact chain-rule Hessian' overclaims in main.tex & supplemental.tex", failures)
+    _check("exact monolithic pullback" not in supp_tex,
+           "Zero 'exact monolithic pullback' overclaim in supplemental.tex", failures)
+    _check(r"\bH_{\mathrm{IPC}}^{\mathrm{GN}}" in main_tex and r"\bH_{\mathrm{IPC}}^{\mathrm{GN}}" in supp_tex,
+           "Gauss-Newton PSD pullback Hessian H_IPC^GN clearly specified in both PDFs", failures)
     _check(r"\Psi_{p,ab}^2 U_{\max,p} + 2\Psi_{p,ab}\Delta U_{p,ab}" in supp_tex,
            "supplemental.tex Theorem 2 matches exact Peano bound formula", failures)
 
@@ -116,13 +124,23 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
         (f"{colt['mean_pareto_c1']['c1_1x_proxy_tf']['mean_fold_rmse_mm']:.2f}", "Coltraro C1 1x+TF fold 40.26"),
         (f"{colt['per_fabric']['denim']['c1']['c1_1x_proxy_tf']['fold_rmse_mm']:.2f}", "Coltraro Denim C1 fold 24.12"),
         (f"{colt['per_fabric']['polyester']['c1']['c1_1x_proxy_tf']['fold_rmse_mm']:.2f}", "Coltraro Polyester C1 fold 56.81"),
-        ("36/36", "Automated 36/36 GPU/CPU tests"),
+        (f"{colt['mean_pareto_c1']['c1_2x_proxy_tf']['mean_twist_rmse_mm']:.2f}", "Phase 13 Coltraro C1 2x+TF twist 35.33"),
+        (f"{colt['per_fabric']['denim']['c1']['c1_2x_proxy_tf']['fold_rmse_mm']:.2f}", "Phase 13 Coltraro Denim C1 2x+TF fold 23.82"),
+        (f"{colt['mean_full_lay_c1']['c1_1x_proxy_tf']['mean_full_lay_rmse_mm']:.2f}", "Phase 13 Coltraro Full-Lay C1 1x+TF 105.67"),
+        ("38/38", "Automated 38/38 GPU/CPU tests"),
         (f"{p12['canonical_silicone_tube']['locking_free_3d_shell']['m_peak_mnm']:.2f}", "Phase 12 10,476-DOF 3D shell peak 20.23"),
         (f"{p12['canonical_silicone_tube']['locking_free_3d_shell']['post_buckling_drop_pct']:.1f}", "Phase 12 3D shell drop 64.3%"),
         (f"{p12['benchmark_summary']['tanaka2006_peak_err_clamped_pct']:.2f}", "Phase 12 Tanaka 2006 zero-tuning err +2.94%"),
         (f"{abs(p12['benchmark_summary']['nomura2026_h1p5_FL_err_vs_exp_pct']):.2f}", "Phase 12 Nomura 2026 zero-tuning err -3.47%"),
         (f"{p12['benchmark_summary']['nomura2026_h1p5_ours_drop_pct']:.1f}", "Phase 12 Nomura 2026 ours drop 38.8%"),
         ("46.2", "Phase 12 Nomura 2026 exp drop 46.2%"),
+        (f"{p13n['phase13_independent_shell3d_h1p5']['FL_peak_mnm']:.2f}", "Phase 13 Nomura 3D shell peak 20.86"),
+        (f"{p13n['phase13_independent_shell3d_h1p5']['dL_at_peak']:.3f}", "Phase 13 Nomura 3D shell onset 0.190"),
+        (f"{p13n['phase13_outer_wall_rod']['1.5']['FL_peak_mnm']:.2f}", "Phase 13 Nomura Outer-Wall 1D peak 30.24"),
+        (f"{p13g['summary']['4_episode_mean_novel_cam2_aniso_ssim']:.4f}", "Phase 13 PhysTwin Cam2 novel Aniso SSIM 0.7903"),
+        (f"{p13g['summary']['4_episode_mean_novel_cam2_aniso_psnr_db']:.2f}", "Phase 13 PhysTwin Cam2 novel Aniso PSNR 17.53"),
+        (f"{p13g['summary']['adjoint_rgb_verification']['rod_1d_rel_err_pct']:.4f}", "Phase 13 1D RGB adjoint err 0.0064%"),
+        (f"{p13g['summary']['adjoint_rgb_verification']['shell_2d_rel_err_pct']:.4f}", "Phase 13 2D RGB adjoint err 0.0738%"),
         ("18.72", "Reconciled PhysTwin single_lift_cloth_1 Chamfer 18.72"),
         ("55.59", "Reconciled PhysTwin single_lift_cloth_1 L2 55.59"),
         ("3.53", "Disclosed adversarial Curved CCD 3.53s wall time"),
@@ -140,13 +158,21 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
         ("18.72", "Supplement reconciled single_lift_cloth_1 Chamfer 18.72"),
         ("55.59", "Supplement reconciled single_lift_cloth_1 L2 55.59"),
         ("36.67", "Supplement Coltraro C1 2x twist 36.67"),
+        ("35.33", "Supplement Phase 13 Coltraro C1 2x+TF twist 35.33"),
+        ("23.82", "Supplement Phase 13 Coltraro Denim C1 2x+TF fold 23.82"),
+        ("105.67", "Supplement Phase 13 Coltraro Full-Lay C1 1x+TF 105.67"),
         ("40.26", "Supplement Coltraro C1 1x+TF fold 40.26"),
         ("52.58", "Supplement Coltraro C0 1x fold 52.58"),
         ("35.26", "Supplement Coltraro C0 4x fold 35.26"),
         ("20.23", "Supplement Phase 12 3D shell peak 20.23"),
         ("6,970.1", "Supplement Phase 12 Tanaka zero-tuning peak 6,970.1"),
         ("41.18", "Supplement Phase 12 Nomura zero-tuning F*L 41.18"),
-        ("36-test", "Supplement 36-test GPU archive"),
+        ("20.86", "Supplement Phase 13 Nomura 3D shell peak 20.86"),
+        ("30.24", "Supplement Phase 13 Nomura Outer-Wall 1D peak 30.24"),
+        ("0.7903", "Supplement Phase 13 PhysTwin Cam2 novel Aniso SSIM 0.7903"),
+        ("0.0064", "Supplement Phase 13 1D RGB adjoint err 0.0064%"),
+        ("0.0738", "Supplement Phase 13 2D RGB adjoint err 0.0738%"),
+        ("38-test", "Supplement 38-test GPU archive"),
     ]:
         _check(tok in supp_tex, f"supplemental.tex contains verified value {tok} ({desc})", failures)
 
@@ -156,8 +182,8 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
         (r"\b52\.85\b", "stale 52.85 C0 fold"),
         (r"\b40\.24\b", "stale 40.24 C1 fold"),
         (r"\b57\.66\b|\b57\.7\b", "stale 57.66/57.7 Polyester fold"),
-        (r"27/27|27-test|32/32|32-test|34/34|34-test", "stale 27/32/34-test count"),
-        (r"\b19\.07\b|\b18\.10\b|\b56\.05\b|\b55\.14\b", "stale unreconciled single_lift_cloth_1 numbers"),
+        (r"27/27|27-test|32/32|32-test|34/34|34-test|36/36|36-test", "stale 27/32/34/36-test count"),
+        (r"19\.07\\?,?\s*mm|\b18\.10\b|\b56\.05\b|\b55\.14\b", "stale unreconciled single_lift_cloth_1 numbers"),
         (r"\+3\.42", "stale +3.42 dB (should be +3.43 dB)"),
     ]
     for pat, label in stale_patterns:
