@@ -183,7 +183,7 @@ def build_figS1(sc: Path, out_dir: Path) -> None:
         (
             fig_dir / "fig2_1a_tube_modes_white.png",
             "(a) Hollow-Rod Brazier Modes",
-            r"$\lambda_\parallel(\zeta) = 1 - \frac{3}{2}\zeta\;\;(\zeta \leq \frac{1}{2})$",
+            r"$\lambda_\parallel(\zeta) = 1 - \frac{3}{2}\zeta\;\;(\zeta \leq 0.56)$",
             "Eqs. (S1)–(S4)",
             C_OURS,
         ),
@@ -197,7 +197,7 @@ def build_figS1(sc: Path, out_dir: Path) -> None:
         (
             fig_dir / "fig2_2_barb_cutaway_white.png",
             "(c) Proxy IPC & Curved CCD",
-            r"$\mathbf{H}_{\mathrm{IPC}} = \mathbf{J}_W^\top \mathbf{H}_V^{\mathrm{PSD}} \mathbf{J}_W$",
+            r"$\mathbf{H}_{\mathrm{IPC}}^{\mathrm{GN}} = \mathbf{J}_W^\top \mathbf{H}_V^{\mathrm{PSD}} \mathbf{J}_W$",
             "Eqs. (S9)–(S17)",
             C_AMBER,
         ),
@@ -724,7 +724,7 @@ def build_figS7(sc: Path, out_dir: Path) -> None:
     ov.plot([left_m, left_m], [0.643, 0.661], color=C_STEEL, lw=3.2, solid_capstyle="butt")
     ov.text(left_m + 0.009, 0.652, r"(b) Coltraro (IJRR 2025) Zero-Shot $\pm 50^\circ$ Bilateral Twist — Smooth Helical Shear Without Triangular Hinge Lock",
             ha="left", va="center", fontsize=8.8, fontweight="bold", color=C_DARK)
-    ov.text(right_m, 0.652, r"Dominates $C^0\;1\times\text{–}4\times$ ($11\text{–}35\times$ faster)", ha="right", va="center", fontsize=8.0, fontweight="bold", color=C_STEEL)
+    ov.text(right_m, 0.652, r"Dominates $C^0\;1\times\text{–}4\times$ ($10.5\text{–}35\times$ faster)", ha="right", va="center", fontsize=8.0, fontweight="bold", color=C_STEEL)
     for c_idx, tl in enumerate([r"$t=0.00$ (Flat)", r"$t=0.34$ ($\pm 17^\circ$)", r"$t=0.68$ ($\pm 34^\circ$)", r"$t=1.00$ ($\pm 50^\circ$ Peak)"]):
         ov.text(left_m + c_idx * (w4 + gap4) + 0.5 * w4, 0.628, tl, ha="center", va="top", fontsize=7.8, color=C_MUTED)
 

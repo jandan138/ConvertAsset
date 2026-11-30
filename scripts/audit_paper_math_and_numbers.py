@@ -107,7 +107,7 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
     der_err = f"{braz['curves']['classic_der']['rel_err_pct']:.2f}"
     spd_err = f"{braz['curves']['old_biased_spd_exact']['rel_err_pct']:.2f}"
     for tok, desc in [
-        (kink_err, "Brazier kink_exact 0.52% err"),
+        (kink_err, "Brazier kink_exact 0.23% err"),
         (fem_err, "Brazier 10,560-tet FEM +102.97% err"),
         (der_err, "Brazier DER +76.61% err"),
         (spd_err, "Brazier biased spd_exact +18.87% err"),
@@ -130,13 +130,13 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
         ("38/38", "Automated 38/38 GPU/CPU tests"),
         (f"{p12['canonical_silicone_tube']['locking_free_3d_shell']['m_peak_mnm']:.2f}", "Phase 12 10,476-DOF 3D shell peak 20.23"),
         (f"{p12['canonical_silicone_tube']['locking_free_3d_shell']['post_buckling_drop_pct']:.1f}", "Phase 12 3D shell drop 64.3%"),
-        (f"{p12['benchmark_summary']['tanaka2006_peak_err_clamped_pct']:.2f}", "Phase 12 Tanaka 2006 zero-tuning err +2.94%"),
-        (f"{abs(p12['benchmark_summary']['nomura2026_h1p5_FL_err_vs_exp_pct']):.2f}", "Phase 12 Nomura 2026 zero-tuning err -3.47%"),
-        (f"{p12['benchmark_summary']['nomura2026_h1p5_ours_drop_pct']:.1f}", "Phase 12 Nomura 2026 ours drop 38.8%"),
-        ("46.2", "Phase 12 Nomura 2026 exp drop 46.2%"),
-        (f"{p13n['phase13_independent_shell3d_h1p5']['FL_peak_mnm']:.2f}", "Phase 13 Nomura 3D shell peak 20.86"),
-        (f"{p13n['phase13_independent_shell3d_h1p5']['dL_at_peak']:.3f}", "Phase 13 Nomura 3D shell onset 0.190"),
-        (f"{p13n['phase13_outer_wall_rod']['1.5']['FL_peak_mnm']:.2f}", "Phase 13 Nomura Outer-Wall 1D peak 30.24"),
+        (f"{p12['canonical_silicone_tube']['ours_210dof_clamped_ends']['post_buckling_drop_pct']:.1f}", "Phase 14 Canonical rod deep drop 67.9%"),
+        (f"{p12['benchmark_summary']['tanaka2006_peak_err_clamped_pct']:.2f}", "Phase 14 Tanaka 2006 zero-tuning err +5.49%"),
+        (f"{p13n['phase13_outer_wall_rod']['1.5']['FL_peak_mnm']:.2f}", "Phase 14 Nomura Outer-Wall 1D peak 35.80"),
+        (f"{p13n['phase13_outer_wall_rod']['1.5']['post_buckling_drop_pct']:.1f}", "Phase 14 Nomura Outer-Wall drop 54.0%"),
+        ("46.2", "Nomura 2026 exp drop 46.2%"),
+        (f"{p13n['phase13_independent_shell3d_h1p5']['FL_peak_mnm']:.2f}", "Phase 14 Nomura 3D shell peak 21.70"),
+        (f"{p13n['phase13_independent_shell3d_h1p5']['dL_at_peak']:.3f}", "Phase 14 Nomura 3D shell onset 0.190"),
         (f"{p13g['summary']['4_episode_mean_novel_cam2_aniso_ssim']:.4f}", "Phase 13 PhysTwin Cam2 novel Aniso SSIM 0.7903"),
         (f"{p13g['summary']['4_episode_mean_novel_cam2_aniso_psnr_db']:.2f}", "Phase 13 PhysTwin Cam2 novel Aniso PSNR 17.53"),
         (f"{p13g['summary']['adjoint_rgb_verification']['rod_1d_rel_err_pct']:.4f}", "Phase 13 1D RGB adjoint err 0.0064%"),
@@ -149,7 +149,7 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
         _check(tok in main_tex, f"main.tex contains verified value {tok} ({desc})", failures)
 
     for tok, desc in [
-        ("0.52", "Supplement Brazier 0.52%"),
+        (kink_err, "Supplement Brazier 0.23%"),
         ("0.3403", "Supplement spd_exact +0.3403 slope"),
         ("0/100", "Supplement Curved CCD 0/100"),
         ("100/100", "Supplement Linear CCD 100/100"),
@@ -165,10 +165,11 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
         ("52.58", "Supplement Coltraro C0 1x fold 52.58"),
         ("35.26", "Supplement Coltraro C0 4x fold 35.26"),
         ("20.23", "Supplement Phase 12 3D shell peak 20.23"),
-        ("6,970.1", "Supplement Phase 12 Tanaka zero-tuning peak 6,970.1"),
-        ("41.18", "Supplement Phase 12 Nomura zero-tuning F*L 41.18"),
-        ("20.86", "Supplement Phase 13 Nomura 3D shell peak 20.86"),
-        ("30.24", "Supplement Phase 13 Nomura Outer-Wall 1D peak 30.24"),
+        ("7,143.3", "Supplement Phase 14 Tanaka zero-tuning clamped peak 7,143.3"),
+        ("6,977.2", "Supplement Phase 14 Tanaka zero-tuning free peak 6,977.2"),
+        ("35.80", "Supplement Phase 14 Nomura Outer-Wall 1D peak 35.80"),
+        ("54.0", "Supplement Phase 14 Nomura Outer-Wall 1D drop 54.0%"),
+        ("21.70", "Supplement Phase 14 Nomura 3D shell peak 21.70"),
         ("0.7903", "Supplement Phase 13 PhysTwin Cam2 novel Aniso SSIM 0.7903"),
         ("0.0064", "Supplement Phase 13 1D RGB adjoint err 0.0064%"),
         ("0.0738", "Supplement Phase 13 2D RGB adjoint err 0.0738%"),
@@ -185,6 +186,7 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
         (r"27/27|27-test|32/32|32-test|34/34|34-test|36/36|36-test", "stale 27/32/34/36-test count"),
         (r"19\.07\\?,?\s*mm|\b18\.10\b|\b56\.05\b|\b55\.14\b", "stale unreconciled single_lift_cloth_1 numbers"),
         (r"\+3\.42", "stale +3.42 dB (should be +3.43 dB)"),
+        (r"\b30\.24\b|\b20\.86\b|\b41\.18\b|\b6,?970\.1\b", "stale Phase 12/13 pre-Vlasov tube numbers"),
     ]
     for pat, label in stale_patterns:
         _check(re.search(pat, main_tex) is None, f"main.tex free of {label}", failures)

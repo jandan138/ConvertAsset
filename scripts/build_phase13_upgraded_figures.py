@@ -133,15 +133,15 @@ def build_fig5_independent_tube_upgraded(sc: Path, out_dir: Path) -> None:
             label=f"Ours $C^1$ Rod ({rd['n_dofs']} DOFs, {dof_ratio}$\\times$ fewer)")
 
     ax.annotate(
-        f"3D Shell Kink Drop\n($-{sh['post_buckling_drop_pct']:.0f}\\%$, {sh['m_peak_mnm']:.1f}$\\to${sh['m_post_min_mnm']:.1f})",
-        xy=(sh["kappas_inv_m"][-3], sh["moments_mnm"][-3]), xytext=(5.35, 1.9),
+        f"3D Shell Kink Drop\n($-{sh['post_buckling_drop_pct']:.1f}\\%$, {sh['m_peak_mnm']:.1f}$\\to${sh['m_post_min_mnm']:.1f})",
+        xy=(sh["kappas_inv_m"][-3], sh["moments_mnm"][-3]), xytext=(4.85, 1.3),
         arrowprops=dict(arrowstyle="->", color=C_STEEL, lw=0.95),
-        fontsize=6.4, color=C_STEEL, fontweight="bold",
+        fontsize=6.3, color=C_STEEL, fontweight="bold",
     )
     ax.annotate(
-        f"Ours Drop $-{rd['post_buckling_drop_pct']:.1f}\\%$\n(quadrupole + bore stop)",
+        f"Ours Deep Kink Drop\n($-{rd['post_buckling_drop_pct']:.1f}\\%$, {rd['m_peak_mnm']:.1f}$\\to${rd['m_post_min_mnm']:.1f})",
         xy=(rd["kappas_inv_m"][int(np.argmin(rd["moments_mnm"][18:])) + 18], rd["m_post_min_mnm"]),
-        xytext=(6.45, 23.2),
+        xytext=(6.65, 26.2),
         arrowprops=dict(arrowstyle="->", color=C_OURS, lw=0.95),
         fontsize=6.3, color=C_OURS, fontweight="bold",
     )
@@ -187,9 +187,9 @@ def build_fig5_independent_tube_upgraded(sc: Path, out_dir: Path) -> None:
         fontsize=6.4, color=C_BRICK, fontweight="bold",
     )
     ax.annotate(
-        "0-Tuning Peak +2.9%\n($E = 200$ GPa steel)",
+        f"0-Tuning Peak {pk_err_tn:+.1f}%\n($E = 200$ GPa steel)",
         xy=(tn_rd["theta_crit_rad"] / 2.0, tn_rd["m_peak_nm"] * 1e-3),
-        xytext=(0.48, 7.62),
+        xytext=(0.45, 7.62),
         arrowprops=dict(arrowstyle="->", color=C_OURS, lw=0.95),
         fontsize=6.4, color=C_OURS, fontweight="bold",
     )
@@ -217,47 +217,47 @@ def build_fig5_independent_tube_upgraded(sc: Path, out_dir: Path) -> None:
     exp_fl = [v * f0L_80 for v in npub["exp_curve_F_norm"]]
     ax.fill_between(npub["exp_band_dL"], band_lo, band_hi, color=C_BRICK, alpha=0.16)
     ax.plot(npub["exp_curve_dL"], exp_fl, "-", color=C_BRICK, lw=2.05, zorder=5,
-            label=r"Real Exp. ($\pm 1\sigma$, $\Delta^*/L{=}0.219$)")
+            label=r"Real Exp. ($\pm 1\sigma$, $42.7$, $-46.2\%$)")
 
     # 2. Nomura 3D Hybrid-MPM (L = 130 mm)
     mpm_fl = [v * f0L_130 for v in npub["sim_mpm_curve_F_norm"]]
-    ax.plot(npub["sim_mpm_curve_dL"], mpm_fl, ":", color=C_MUTED, lw=1.40, zorder=3,
-            label=r"Nomura 3D MPM ($L{=}130$ mm)")
+    ax.plot(npub["sim_mpm_curve_dL"], mpm_fl, ":", color=C_MUTED, lw=1.45, zorder=3,
+            label=r"Nomura 3D MPM ($33.4$, $\approx 0\%$ drop)")
 
-    # 3. Ours Centerline-Pinned 1D Rod (330 DOFs)
+    # 3. HERO MODEL: Ours Single Unified Outer-Wall 1D C^1 Rod (Calladine-Vlasov + Flat-Ribbon, 330 DOFs)
+    ax.plot(r_out["dL"], r_out["FL_mnm"], "-", color=C_OURS, lw=2.25, zorder=7,
+            label=rf"Ours Outer-Wall ({r_out['FL_peak_mnm']:.1f}, $-{r_out['post_buckling_drop_pct']:.0f}\%$)")
+
+    # 4. Ours Outer-Wall + Exact Cowper-Timoshenko Stubby-Tube Shear (L/D = 5)
+    ax.plot(r_out["dL_with_timoshenko_shear"], r_out["FL_mnm"], "-.", color=C_OURS_LT, lw=1.55, zorder=6,
+            label=rf"Ours + Cowper Shear ($\Delta^*/L{{=}}{r_out['dL_timoshenko_at_peak']:.3f}$)")
+
+    # 5. Independent Locking-Free 6,240-DOF 3D Cylindrical Shell (Zero Prior, D_s=25mm)
+    ax.plot(sh3["dL"], sh3["FL_mnm"], "o-", color=C_PURPLE, lw=1.50, ms=2.4, markevery=3, zorder=5,
+            label=rf"3D Thin Shell (6.2k, {sh3['FL_peak_mnm']:.1f}, $-{sh3['post_buckling_drop_pct']:.0f}\%$)")
+
+    # 6. Ablation: Centerline-Pinned 1D Rod (bypasses outer-wall contact)
     ctr_fl = [f * 80.0 for f in r_ctr["F_n"]]
-    ax.plot(r_ctr["dL"], ctr_fl, "--", color=C_OURS, lw=1.65, alpha=0.88, zorder=4,
-            label=r"Ours 1D Centerline ($-3.5\%$ $F^*L$, $0.090$)")
+    ax.plot(r_ctr["dL"], ctr_fl, "--", color=C_AMBER, lw=1.20, alpha=0.68, zorder=2,
+            label=rf"Ablation: Centerline ({r_ctr['FL_peak_nm']*1e3:.1f}, $0.120$)")
 
-    # 4. NEW: Ours Eq. (2) Outer-Wall-Contact 1D Rod (330 DOFs)
-    ax.plot(r_out["dL"], r_out["FL_mnm"], "-", color=C_AMBER, lw=2.10, zorder=6,
-            label=r"Ours 1D Outer-Wall (Eq. 2, shld. $0.180$)")
-
-    # 5. NEW: Independent Locking-Free 6,240-DOF 3D Cylindrical Shell (Zero Prior!)
-    ax.plot(sh3["dL"], sh3["FL_mnm"], "o-", color=C_PURPLE, lw=1.65, ms=2.6, markevery=3, zorder=5,
-            label=r"3D Thin Shell (6.2k, $\Delta^*/L{=}0.190$)")
-
-    # Clean non-overlapping callouts highlighting the exact stroke physics!
+    # Clean non-overlapping callout highlighting our single unified outer-wall model!
     ax.annotate(
-        "Eq. (2) wall crush (4.9 mm)\n& 3D shell shift peak:\n$0.090 \\to 0.180$–$0.190$",
-        xy=(0.185, 22.8), xytext=(0.172, 2.8),
-        arrowprops=dict(arrowstyle="->", color=C_PURPLE, lw=0.95),
-        fontsize=6.0, color=C_DARK, fontweight="bold",
-        bbox=dict(boxstyle="round,pad=0.28", fc="#faf8ff", ec="#cbd5e1", lw=0.6),
-    )
-    ax.annotate(
-        "Exact initial slope\n(10.1 vs 10.6 @ 0.04)",
-        xy=(0.040, 10.09), xytext=(0.008, 48.0),
-        arrowprops=dict(arrowstyle="->", color=C_AMBER, lw=0.90),
-        fontsize=5.95, color=C_AMBER, fontweight="bold",
+        f"Single Outer-Wall Model (330 DOF):\n"
+        f"{r_out['FL_peak_mnm']:.1f} mN$\\cdot$m (> 3D MPM 33.4)\n"
+        f"& $-{r_out['post_buckling_drop_pct']:.1f}\\%$ snap-through drop!",
+        xy=(r_out["dL_at_peak"], r_out["FL_peak_mnm"]), xytext=(0.155, 2.5),
+        arrowprops=dict(arrowstyle="->", color=C_OURS, lw=1.0),
+        fontsize=5.95, color=C_DARK, fontweight="bold",
+        bbox=dict(boxstyle="round,pad=0.28", fc="#f0fdf4", ec="#86efac", lw=0.7),
     )
 
     ax.set_xlabel(r"Normalized Indenter Deflection $\Delta / L$")
     ax.set_ylabel(r"Moment Proxy $F \cdot L$ ($\mathrm{mN\cdot m}$)")
-    ax.set_title("(c) Real 3-Pt Bending Decomposition (Nomura [2026])", pad=6)
+    ax.set_title("(c) Real Silicone 3-Pt Bending (Nomura [2026], Zero Tuning)", pad=6)
     ax.grid(True, axis="y", alpha=0.85)
-    ax.legend(loc="upper right", frameon=True, facecolor="#ffffff", framealpha=0.93, edgecolor="#e2e8f0", fontsize=5.55)
-    ax.set_xlim(0.0, 0.38); ax.set_ylim(0.0, 68.5)
+    ax.legend(loc="upper right", frameon=True, facecolor="#ffffff", framealpha=0.93, edgecolor="#e2e8f0", fontsize=5.35)
+    ax.set_xlim(0.0, 0.38); ax.set_ylim(0.0, 68.0)
 
     fig.tight_layout(w_pad=1.5)
     _save_fig(fig, out_dir, "fig_independent_tube_validation")
@@ -549,7 +549,7 @@ def build_figS6_upgraded(sc: Path, out_dir: Path) -> None:
     c11 = p11["curves"]
     ax.plot(sil_sh["kappas_inv_m"], sil_sh["ovals_pct"], "o-", color=C_STEEL, lw=1.8, ms=3.5, label="3D Shell GT Max Oval. (kink site)")
     ax.plot(sil_sh["kappas_inv_m"], sil_sh["oval_mid_pct"], "o--", color=C_STEEL, lw=1.2, ms=2.8, alpha=0.65, label="3D Shell GT Midspan (elastic unload)")
-    ax.plot(sil_rd["kappas_inv_m"], sil_rd["ovals_pct"], "-", color=C_OURS, lw=2.1, label="Ours 210-DOF Max Oval. (bore-capped)")
+    ax.plot(sil_rd["kappas_inv_m"], sil_rd["ovals_pct"], "-", color=C_OURS, lw=2.1, label=f"Ours 210-DOF Max Oval. ({sil_rd['max_oval_pct']:.1f}%, physical stop)")
     ax.plot(c11["fine_3d_tet_fem"]["kappas_inv_m"], c11["fine_3d_tet_fem"]["ovals_pct"], "-.", color=C_AMBER, lw=1.35, label="P1 3D Tet FEM (5.2% locked)")
     ax.plot(c11["classic_der"]["kappas_inv_m"], c11["classic_der"]["ovals_pct"], ":", color=C_BRICK, lw=1.4, label="Classic DER (0% rigid)")
     ax.axhline(22.22, color=C_DARK, ls=":", lw=0.85, alpha=0.65)
@@ -576,33 +576,35 @@ def build_figS6_upgraded(sc: Path, out_dir: Path) -> None:
 
     ctr_fl = [nrod[f"{h:.1f}"]["FL_peak_nm"] * 1e3 for h in hs_all]
     out_fl = [orods[f"{h:.1f}"]["FL_peak_mnm"] for h in hs_all]
-    ax.plot(hs_all, ctr_fl, "D--", color=C_OURS, lw=1.75, ms=5.0, zorder=5, label="Ours 1D Centerline (330 DOFs)")
-    ax.plot(hs_all, out_fl, "o-", color=C_AMBER, lw=2.05, ms=5.2, zorder=6, label="Ours 1D Outer-Wall (Eq. 2, 330 DOFs)")
+    ax.plot(hs_all, ctr_fl, "D--", color=C_AMBER, lw=1.45, ms=4.5, alpha=0.72, zorder=4, label="Ablation: 1D Centerline Pin (330 DOFs)")
+    ax.plot(hs_all, out_fl, "o-", color=C_OURS, lw=2.25, ms=5.5, zorder=6, label="Ours 1D Outer-Wall (Eq. 2 + Vlasov, 330 DOFs)")
 
     mpm_hs = [0.9, 1.2, 1.5]
     mpm_fl = [npub["sim_mpm_p0_FL_nm"][f"{h:.1f}"] * 1e3 for h in mpm_hs]
-    ax.plot(mpm_hs, mpm_fl, "s:", color=C_STEEL, lw=1.65, ms=5.0, zorder=4, label="Nomura 3D Hybrid-MPM ($p=0$)")
+    ax.plot(mpm_hs, mpm_fl, "s:", color=C_STEEL, lw=1.65, ms=5.0, zorder=5, label="Nomura 3D Hybrid-MPM ($p=0$)")
     ax.plot([1.5], [p13n["phase13_independent_shell3d_h1p5"]["FL_peak_mnm"]], "^", color=C_PURPLE, ms=7.2, zorder=7,
             label="3D Thin Shell (6.2k, 0 Prior)")
     ax.plot([1.5], [npub["exp_h1p5_peak_FL_nm"] * 1e3], "*", color=C_BRICK, ms=11.5, zorder=10,
             label=f"Real Silicone Exp. ({npub['exp_h1p5_peak_FL_nm']*1e3:.2f} mN$\\cdot$m)")
 
+    o09, o12, o15 = orods["0.9"]["FL_peak_mnm"], orods["1.2"]["FL_peak_mnm"], orods["1.5"]["FL_peak_mnm"]
+    m09, m12, m15 = mpm_fl[0], mpm_fl[1], mpm_fl[2]
     ax.annotate(
-        "Outer-Wall 1D vs. 3D MPM:\n"
-        "  0.9 mm: 12.0 vs 11.4 (+4.8%)\n"
-        "  1.2 mm: 20.6 vs 20.0 (+2.7%)\n"
-        "  1.5 mm: 30.2 vs 33.4 (-9.5%)",
-        xy=(1.2, 20.55), xytext=(1.13, 3.2),
-        arrowprops=dict(arrowstyle="->", color=C_AMBER, lw=0.95),
-        fontsize=6.2, color=C_DARK, bbox=dict(boxstyle="round,pad=0.30", fc="#fffaf0", ec="#cbd5e1", lw=0.6),
+        "Outer-Wall 1D vs. 3D MPM (All Drop -54% to -62%):\n"
+        f"  0.9 mm: {o09:.1f} vs {m09:.1f} ({(o09-m09)/m09*100:+.1f}%)\n"
+        f"  1.2 mm: {o12:.1f} vs {m12:.1f} ({(o12-m12)/m12*100:+.1f}%)\n"
+        f"  1.5 mm: {o15:.1f} vs {m15:.1f} ({(o15-m15)/m15*100:+.1f}%)",
+        xy=(1.2, o12), xytext=(1.08, 2.5),
+        arrowprops=dict(arrowstyle="->", color=C_OURS, lw=0.95),
+        fontsize=6.0, color=C_DARK, bbox=dict(boxstyle="round,pad=0.30", fc="#f0fdf4", ec="#86efac", lw=0.65),
     )
 
     ax.set_xlabel(r"Silicone Tube Wall Thickness $h$ (mm)")
     ax.set_ylabel(r"Peak Moment Proxy $F^* L$ ($\mathrm{mN\cdot m}$)")
-    ax.set_title("(d) Zero-Tuning Wall-Thickness Scaling (Centerline, Outer-Wall & 3D MPM)", pad=6)
+    ax.set_title("(d) Zero-Tuning Wall-Thickness Scaling (Outer-Wall 1D vs. 3D MPM)", pad=6)
     ax.grid(True, axis="y", alpha=0.85)
-    ax.legend(loc="upper left", frameon=True, facecolor="#ffffff", framealpha=0.92, edgecolor="#e2e8f0", fontsize=5.95)
-    ax.set_xlim(0.84, 1.58); ax.set_ylim(0.0, 50.0)
+    ax.legend(loc="upper left", frameon=True, facecolor="#ffffff", framealpha=0.92, edgecolor="#e2e8f0", fontsize=5.85)
+    ax.set_xlim(0.84, 1.58); ax.set_ylim(0.0, 58.0)
 
     _save_fig(fig, out_dir, "figS_phase12_independent_kink")
 

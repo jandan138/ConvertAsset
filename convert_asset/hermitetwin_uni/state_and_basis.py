@@ -131,15 +131,36 @@ class HermiteRodSpec:
         return (2.0 * math.sqrt(2.0) / 9.0) * float(self.youngs_modulus_pa) * math.pi * self.mean_radius_m * (self.wall_thickness_m**2) / math.sqrt(1.0 - nu * nu)
 
     @property
+    def flat_ribbon_inertia_ratio(self) -> float:
+        """Analytical post-collapse flat-ribbon bending inertia ratio I_flat / I0 = (2/3)*(h_w/R0)^2 (strictly SPD floor)."""
+        hr = self.wall_thickness_m / max(self.mean_radius_m, 1e-12)
+        return max(0.005, (2.0 / 3.0) * hr * hr)
+
+    @property
     def k_grad_oval_nm2(self) -> float:
-        """Calladine longitudinal shell-bending gradient coupling K_g2 = E*pi*R0*h_w^3 / (12*(1-nu^2)) [N*m^2]."""
+        """Calladine-Vlasov shell longitudinal ovalization gradient stiffness K_g2 = K_bend + K_oval / beta^2 [N*m^2].
+
+        Combines longitudinal wall bending E*pi*R0*h^3/(12*(1-nu^2)) with the exact Vlasov 4th-order cylindrical
+        shell warping point-load compliance equivalent K_oval/beta^2 = 2*sqrt(K_oval*K_w) = sqrt(3)*pi*E*R0^2*h^2/(4*sqrt(1-nu^2)).
+        """
         nu = float(self.poissons_ratio)
-        return (float(self.youngs_modulus_pa) * math.pi * self.mean_radius_m * (self.wall_thickness_m**3)) / (12.0 * (1.0 - nu * nu))
+        E = float(self.youngs_modulus_pa)
+        R = self.mean_radius_m
+        h = self.wall_thickness_m
+        k_bend = (E * math.pi * R * (h**3)) / (12.0 * (1.0 - nu * nu))
+        k_vlasov = (math.sqrt(3.0) * math.pi * E * (R**2) * (h**2)) / (4.0 * math.sqrt(1.0 - nu * nu))
+        return k_bend + k_vlasov
 
     @property
     def k_grad_hoop_nm2(self) -> float:
-        """Longitudinal hoop-gradient stiffness K_g0 = 2 * K_g2 [N*m^2]."""
-        return 2.0 * self.k_grad_oval_nm2
+        """Longitudinal hoop-gradient stiffness K_g0 [N*m^2]."""
+        nu = float(self.poissons_ratio)
+        E = float(self.youngs_modulus_pa)
+        R = self.mean_radius_m
+        h = self.wall_thickness_m
+        k_bend = (E * math.pi * R * (h**3)) / (12.0 * (1.0 - nu * nu))
+        k_vlasov = (math.sqrt(3.0) * math.pi * E * (R**2) * (h**2)) / (4.0 * math.sqrt(1.0 - nu * nu))
+        return 2.0 * k_bend + 0.5 * k_vlasov
 
 
 @dataclass

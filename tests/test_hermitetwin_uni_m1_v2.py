@@ -45,8 +45,8 @@ def test_kink_exact_brazier_warp_gradient_matches_central_fd() -> None:
         q[i, 3:6] = np.array([math.cos(0.7 * u), 0.08 * u, -math.sin(0.7 * u)])
         q[i, 6] = 0.25 * u
         q[i, 7] = 0.04 * math.sin(math.pi * u)
-        # Test BOTH regimes: zeta < 0.50 (node 2) and zeta > 0.62 where C1 floor + inner-bore IPC barrier activate (node 3)!
-        q[i, 8] = 0.64 * math.exp(-((u - 0.5) / 0.18) ** 2)
+        # Test BOTH regimes: zeta < 0.56 (node 2) and zeta > 0.82 where C1 floor + physical inner-bore IPC barrier activate (node 3)!
+        q[i, 8] = 0.85 * math.exp(-((u - 0.5) / 0.18) ** 2)
         q[i, 9] = 0.08 * math.sin(2.0 * math.pi * u)
     q_flat = q.ravel() + rng.normal(0.0, 1e-4, size=mesh.n_dofs)
 

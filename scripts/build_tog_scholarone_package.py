@@ -33,7 +33,8 @@ library and the full 38-test automated verification suite accompanying our ACM T
   (`baselines/cylindrical_shell3d_reference.py`), and real-world benchmark modules (`real_benchmarks/`).
 - `tests/test_hermitetwin_uni_*.py`: 38 automated unit and integration tests covering Warp-PyTorch
   zero-copy bridges, analytical gradient vs. central finite-difference checks (< 1e-5), Theorem 1 exact
-  zero-bias Brazier limit point (dM/dk = 0, C1 transition at zeta_s = 0.50) and exact SO(2) material-twist
+  zero-bias Brazier limit point (dM/dk = 0, C1 transition at zeta_s = 0.56, analytical flat-ribbon floor lam_f = (2/3)*(h/R)^2,
+  Calladine-Vlasov shell gradient stiffness) and exact SO(2) material-twist
   invariance, Theorem 2 Peano curved-trajectory CCD bounds (0 violations), |dtheta| < pi wrap rejection,
   BC ramp certification, and adversarial curved-arc tunneling prevention, locking-free 3D cylindrical shell
   calibration & zero-locking verification at nu = 0.45, scale-invariant E = 200 GPa zero-tuning validation on

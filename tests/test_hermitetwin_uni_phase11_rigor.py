@@ -3,7 +3,7 @@
 Tests:
   1. Exact Brazier (1927) zero-bias limit-point proof of production `kink_exact` (dM/dk=0, zeta*=2/9)
      vs. biased quadratic `spd_exact` (+5/8 zeta^2 -> dM/dk / EI0 = +0.3403 != 0).
-  2. Piecewise-C^1 spectral floor continuity at zeta_s = 0.50 & exact sign parity of alpha_2*(k1^2 - k2^2).
+  2. Piecewise-C^1 spectral floor continuity at zeta_s = 0.56 & exact sign parity of alpha_2*(k1^2 - k2^2).
   3. Theorem 2 Peano curve-chord bound (delta_true <= delta_bound across 50 random 1D steps & 2D exact linearity).
   4. Adversarial curved-arc tunneling falsification: Naive Linear CCD tunnels vs. Curved-Trajectory Conservative CCD = 0.
   5. Upgraded C^1 proxy-surface tabletop contact pullback (table_contact_sub=4, subdiv_c1=2) on synthetic drape.
@@ -49,10 +49,10 @@ def test_brazier_kink_exact_zero_slope_and_exact_zeta_2_over_9() -> None:
     x_crit = (EI0 * k_crit * k_crit) / K_oval
     assert abs(x_crit - 8.0 / 27.0) < 1e-12
 
-    # Actual `kink_exact` (zeta <= 0.50: c_plus = 1, r = 3/2 identically)
+    # Actual `kink_exact` (zeta <= 0.56: c_plus = 1, r = 3/2 identically)
     zeta_kink = 0.75 * x_crit
     assert abs(zeta_kink - 2.0 / 9.0) < 1e-12
-    assert zeta_kink < 0.50
+    assert zeta_kink < 0.56
     M_kink = EI0 * k_crit * (1.0 - 1.5 * zeta_kink)
     assert abs(M_kink - M_crit) / M_crit < 1e-12
     slope_kink = 1.0 - (27.0 / 8.0) * x_crit
@@ -71,7 +71,7 @@ def test_brazier_kink_exact_zero_slope_and_exact_zeta_2_over_9() -> None:
 
 
 def test_brazier_kink_exact_c1_spectral_transition_and_sign() -> None:
-    """Verify Warp `kink_exact` kernel energy matches (1 - 1.5*a2) sign & C^1 continuity across zeta_s=0.50."""
+    """Verify Warp `kink_exact` kernel energy matches (1 - 1.5*a2) sign & C^1 continuity across zeta_s=0.56."""
     spec = HermiteRodSpec(
         length_m=0.20, n_elems=4, r_in_m=0.0088, r_out_m=0.0100,
         youngs_modulus_pa=1.5e6, poissons_ratio=0.45, brazier_model="kink_exact",
@@ -100,10 +100,10 @@ def test_brazier_kink_exact_c1_spectral_transition_and_sign() -> None:
     em, _ = solver.eval_energy_and_grad(qm.ravel(), refresh_frames=True)
     assert em < ep
 
-    # Verify C^1 gradient continuity right across zeta_s = 0.50 (along the aligned flattening branch a2 = -0.50)
+    # Verify C^1 gradient continuity right across zeta_s = 0.56 (along the aligned flattening branch a2 = -0.56)
     q_lo, q_hi = q_bent.copy(), q_bent.copy()
-    q_lo[:, 8] = -(0.50 - 1e-5)
-    q_hi[:, 8] = -(0.50 + 1e-5)
+    q_lo[:, 8] = -(0.56 - 1e-5)
+    q_hi[:, 8] = -(0.56 + 1e-5)
     _, g_lo = solver.eval_energy_and_grad(q_lo.ravel(), refresh_frames=True)
     _, g_hi = solver.eval_energy_and_grad(q_hi.ravel(), refresh_frames=True)
     rel_jump = float(np.linalg.norm(g_hi - g_lo)) / max(float(np.linalg.norm(g_lo)), 1e-12)

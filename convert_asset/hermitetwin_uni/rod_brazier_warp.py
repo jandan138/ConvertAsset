@@ -69,7 +69,8 @@ if _HAS_WARP:
         k_grad_hoop: wp.float64,
         k_grad_oval: wp.float64,
         r_in_m: wp.float64,
-        brazier_mode: int,  # 0=rigid, 1=spd_exact, 2=kink_exact (+Calladine grad + bore IPC barrier)
+        lam_f: wp.float64,
+        brazier_mode: int,  # 0=rigid, 1=spd_exact, 2=kink_exact (+Calladine-Vlasov grad + physical bore IPC barrier)
         energy_out: wp.array(dtype=wp.float64),
         grad_out: wp.array(dtype=wp.float64),
     ):
@@ -180,20 +181,19 @@ if _HAS_WARP:
             dU_da2 = ei0 * (c075 * (-v1 * k1 + v2 * k2) + c00625 * a2 * k_sq) + k_oval * a2
             dU_db2 = ei0 * (c075 * (-v1 * k2 - v2 * k1) + c00625 * b2 * k_sq) + k_oval * b2
         elif brazier_mode == 2:
-            # V2 Unbiased Exact Brazier (1927) + Calladine longitudinal gradient + inner-bore C-IPC barrier!
+            # V2 Unbiased Exact Brazier (1927) + Calladine-Vlasov longitudinal gradient + physical inner-bore C-IPC barrier!
             # Exact SO(2)-invariant I_eff = I0 * exp(3*a0) * [c_plus * I2 - r(zeta) * Q(a2, b2)],
             # with Q = [[a2, +b2], [+b2, -a2]] so p_al = a2*(k1^2 - k2^2) + 2*b2*k1*k2 is strictly twist-invariant.
-            # For zeta <= 0.50: c_plus = 1, r = 1.5 IDENTICALLY (0.00% bias at Brazier limit point zeta=2/9!).
-            # For zeta > 0.50: smooth C1 exponential floor lambda_par -> 0.08 guarantees SPD at full kink collapse.
+            # For zeta <= 0.56: c_plus = 1, r = 1.5 IDENTICALLY (0.00% bias at Brazier limit point zeta=2/9!).
+            # For zeta > 0.56: smooth C1 exponential floor -> analytical flat-ribbon inertia lam_f = (2/3)*(h/R)^2.
             c15 = wp.float64(1.5)
             c30 = wp.float64(3.0)
             e30 = wp.exp(c30 * a0)
             p_al = a2 * (k1 * k1 - k2 * k2) + wp.float64(2.0) * b2 * k1 * k2
             zeta = wp.sqrt(a2 * a2 + b2 * b2 + wp.float64(1.0e-18))
             u_lam = one - c15 * zeta
-            u_hi = wp.float64(0.25)
-            lam_f = wp.float64(0.08)
-            s_span = u_hi - lam_f  # 0.17
+            u_hi = wp.float64(0.16)  # zeta_s = 0.56 -> 1 - 1.5*0.56 = 0.16
+            s_span = wp.max(u_hi - lam_f, wp.float64(1.0e-4))
 
             if u_lam >= u_hi:
                 c_plus = one
@@ -224,18 +224,18 @@ if _HAS_WARP:
             dU_da2 = half * ei0 * e30 * (dq_dz * (a2 / zeta) - r_fac * (k1 * k1 - k2 * k2)) + k_oval * a2
             dU_db2 = half * ei0 * e30 * (dq_dz * (b2 / zeta) - r_fac * wp.float64(2.0) * k1 * k2) + k_oval * b2
 
-            # Calladine longitudinal ovalization & hoop gradient energy (physical kink length scale!)
+            # Calladine-Vlasov longitudinal ovalization & hoop gradient energy (physical cylindrical shell decay length!)
             u_grad = half * k_grad_hoop * da0_ds * da0_ds + half * k_grad_oval * (da2_ds * da2_ds + db2_ds * db2_ds)
             g_da0_ds = k_grad_hoop * da0_ds
             g_da2_ds = k_grad_oval * da2_ds
             g_db2_ds = k_grad_oval * db2_ds
 
-            # Inner-bore C-IPC self-contact barrier preventing top/bottom inner walls from penetrating at kink!
-            # Clear bore height d_bore = 2*r_in*(1 + a0 - zeta_s) - d_min, stopping cleanly at zeta ~ 0.65-0.72.
+            # Physical inner-bore C-IPC self-contact barrier preventing top/bottom inner walls from penetrating at kink!
+            # Clear bore height d_bore = 2*r_in*(1 + a0 - zeta_s) - d_min, activating at zeta = 0.82 -> ~83-85% flattening.
             zeta_s = wp.sqrt(a2 * a2 + b2 * b2 + wp.float64(1.0e-10))
             diam_in = wp.float64(2.0) * r_in_m
-            d_min_b = wp.float64(0.24) * diam_in
-            d_hat_b = wp.float64(0.18) * diam_in
+            d_min_b = wp.float64(0.04) * diam_in
+            d_hat_b = wp.float64(0.14) * diam_in
             d_bore = diam_in * (one + a0 - zeta_s) - d_min_b
             if d_bore < d_hat_b:
                 d_safe = wp.max(d_bore, wp.float64(1.0e-9))
@@ -452,6 +452,7 @@ class WarpBrazierRodSolver:
                 float(k_gh),
                 float(k_go),
                 float(self.mesh.spec.r_in_m),
+                float(self.mesh.spec.flat_ribbon_inertia_ratio),
                 self._brazier_mode_id(),
                 self._wp_energy,
                 self._wp_grad,

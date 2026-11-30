@@ -736,11 +736,11 @@ def main() -> int:
     rod_center = run_nomura_3pt_sliding_rod(1.5, L_span=0.080, n_elems=32)
     print(f"  Centerline Rod: F*L={rod_center['FL_peak_nm']*1e3:.2f} mNm at dL={rod_center['dL_at_peak']:.3f}, drop=-{rod_center['post_buckling_drop_pct']:.1f}% ({rod_center['wall_time_s']}s)", flush=True)
 
-    print("\n--- [2/3] Phase 13 Upgrade: Deformable Outer-Wall-Contact 1D C^1 Rod (330 DOFs, Eq. 2, R_supp=5mm) ---", flush=True)
+    print("\n--- [2/3] Phase 14 Upgrade: Calladine-Vlasov + Flat-Ribbon Deformable Outer-Wall 1D C^1 Rod (330 DOFs, Eq. 2, D_s=25mm) ---", flush=True)
     rod_outer_all: dict[str, Any] = {}
     rod_outer_q: dict[str, np.ndarray] = {}
     for h_mm in (0.9, 1.2, 1.4, 1.5):
-        res_o = run_nomura_3pt_outer_wall_rod(h_mm, L_span=0.080, R_bearing=0.005, n_elems=32, max_dL=0.38, n_steps=38, verify_fd=(h_mm == 1.5))
+        res_o = run_nomura_3pt_outer_wall_rod(h_mm, L_span=0.080, R_bearing=0.0125, n_elems=32, max_dL=0.38, n_steps=38, verify_fd=(h_mm == 1.5))
         cap_q = res_o.pop("captured_q")
         if h_mm == 1.5:
             rod_outer_q = cap_q
@@ -752,8 +752,8 @@ def main() -> int:
             flush=True,
         )
 
-    print("\n--- [3/3] Independent Locking-Free 3D Cylindrical Thin-Shell on Nomura Exact 3-Point Rig (6,240 DOFs) ---", flush=True)
-    shell3d = run_nomura_3pt_shell3d_reference(1.5, L_span=0.080, R_bearing=0.005, n_z=64, n_theta=32, max_dL=0.36, n_steps=36)
+    print("\n--- [3/3] Independent Locking-Free 3D Cylindrical Thin-Shell on Nomura Exact 3-Point Rig (6,240 DOFs, D_s=25mm) ---", flush=True)
+    shell3d = run_nomura_3pt_shell3d_reference(1.5, L_span=0.080, R_bearing=0.0125, n_z=64, n_theta=32, max_dL=0.36, n_steps=36)
     shell_faces = shell3d.pop("faces")
     shell_snaps = shell3d.pop("snapshots")
     print(

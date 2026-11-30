@@ -310,7 +310,7 @@ def build_fig1_teaser(scratch: Path, out_dir: Path) -> Path:
         rim_color=C_AMBER,
     )
     ax_b.set_xlabel(
-        "(b) Brazier Kinking (250 vs. 5,328 DOFs) · " r"Table 1: $0.52\%\; M_{\mathrm{crit}}$",
+        "(b) Brazier Kinking (250 vs. 5,328 DOFs) · " r"Table 1: $0.23\%\; M_{\mathrm{crit}}$",
         fontsize=8.0, color=C_DARK, labelpad=3,
     )
 
