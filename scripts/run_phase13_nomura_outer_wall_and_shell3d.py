@@ -47,7 +47,10 @@ from convert_asset.hermitetwin_uni.baselines.cylindrical_shell3d_reference impor
     LockingFreeCylindricalShell3DSolver,
     build_cylindrical_shell_mesh,
 )
-from convert_asset.hermitetwin_uni.state_and_basis import DOFS_PER_ROD_NODE
+from convert_asset.hermitetwin_uni.state_and_basis import (
+    DOFS_PER_ROD_NODE,
+    vlasov_higher_harmonic_crown_stiffness as _vlasov_higher_harmonic_crown_stiffness,
+)
 from scripts.run_phase12_independent_tube_validation import (
     extract_nomura_2026_published_vectors,
     run_nomura_3pt_sliding_rod,
@@ -73,6 +76,7 @@ def run_nomura_3pt_outer_wall_rod(
     max_dL: float = 0.42,
     n_steps: int = 42,
     verify_fd: bool = True,
+    use_vlasov_crown_dent: bool = True,
 ) -> dict[str, Any]:
     """1D C^1 Cosserat-Brazier rod with TRUE deformable outer-wall indenter & ball-bearing contact (Eq. 2)."""
     r_in = 0.0065
@@ -116,9 +120,22 @@ def run_nomura_3pt_outer_wall_rod(
     dh01 = (-6.0 * sub_xis**2 + 6.0 * sub_xis) / mesh.ds
     dh11 = 3.0 * sub_xis**2 - 2.0 * sub_xis
 
-    # Contact stiffnesses scaled to be stiff (<0.02 mm penetration) yet well-conditioned for Newton-Cholesky
+    # Contact stiffnesses: bottom bearings use stiff unilateral contact, while the narrow 3 mm top blade
+    # uses exact Calladine-Vlasov higher-harmonic (n >= 3) local shell crown-denting series stiffness
+    # K_dent^(n>=3) derived strictly from (E, nu, R, h, b_blade = 3 mm) with ZERO tunable parameters!
     k_roll = 6.0e4 * w_sub
-    k_ind = 8.0e4 * w_sub
+    if use_vlasov_crown_dent:
+        R_mean = 0.5 * (r_in + r_out)
+        k_dent_tot = _vlasov_higher_harmonic_crown_stiffness(E_vps, nu_vps, R_mean, h_m, 2.0 * indenter_half_width)
+        w_blade_sum = 0.0
+        for el_w in range(mesh.n_elems):
+            for si_w in range(len(sub_xis)):
+                ds_m = abs((el_w + sub_xis[si_w]) * mesh.ds - x_mid)
+                if ds_m < 0.0030:
+                    w_blade_sum += 1.0 if ds_m <= 0.0015 else 0.5 * (1.0 + math.cos(math.pi * (ds_m - 0.0015) / 0.0015))
+        k_ind = k_dent_tot / max(w_blade_sum, 1e-12)
+    else:
+        k_ind = 8.0e4 * w_sub
 
     def _eval_outer_wall_contacts(
         q_vec: np.ndarray,
@@ -722,6 +739,7 @@ def main() -> int:
         type=Path,
         default=Path(r"C:\Users\Administrator\.gemini\antigravity\brain\2833f00c-81d5-45e3-842f-b50f4070bffb\scratch\siga_phase12_validation"),
     )
+    parser.add_argument("--reuse-shell3d", action="store_true")
     args = parser.parse_args()
     args.out_dir.mkdir(parents=True, exist_ok=True)
     t_all = time.perf_counter()
@@ -752,10 +770,20 @@ def main() -> int:
             flush=True,
         )
 
-    print("\n--- [3/3] Independent Locking-Free 3D Cylindrical Thin-Shell on Nomura Exact 3-Point Rig (6,240 DOFs, D_s=25mm) ---", flush=True)
-    shell3d = run_nomura_3pt_shell3d_reference(1.5, L_span=0.080, R_bearing=0.0125, n_z=64, n_theta=32, max_dL=0.36, n_steps=36)
-    shell_faces = shell3d.pop("faces")
-    shell_snaps = shell3d.pop("snapshots")
+    out_json = args.out_dir / "phase13_nomura_outer_wall_and_shell3d.json"
+    npz_path = args.out_dir / "phase13_nomura_3pt_meshes.npz"
+    if args.reuse_shell3d and out_json.exists() and npz_path.exists():
+        print("\n--- [3/3] Reusing Existing 6,240-DOF 3D Cylindrical Thin-Shell Reference Verbatim ---", flush=True)
+        prev = json.loads(out_json.read_text(encoding="utf-8"))
+        shell3d = prev["phase13_independent_shell3d_h1p5"]
+        prev_npz = dict(np.load(npz_path))
+        shell_faces = prev_npz["shell_faces"]
+        shell_snaps = {k[len("shell_") :]: v for k, v in prev_npz.items() if k.startswith("shell_") and k != "shell_faces"}
+    else:
+        print("\n--- [3/3] Independent Locking-Free 3D Cylindrical Thin-Shell on Nomura Exact 3-Point Rig (6,240 DOFs, D_s=25mm) ---", flush=True)
+        shell3d = run_nomura_3pt_shell3d_reference(1.5, L_span=0.080, R_bearing=0.0125, n_z=64, n_theta=32, max_dL=0.36, n_steps=36)
+        shell_faces = shell3d.pop("faces")
+        shell_snaps = shell3d.pop("snapshots")
     print(
         f"  3D Shell ({shell3d['n_dofs']} DOFs, {shell3d['wall_time_s']}s): F*L={shell3d['FL_peak_mnm']:.2f} mNm "
         f"at dL={shell3d['dL_at_peak']:.3f}, drop=-{shell3d['post_buckling_drop_pct']:.1f}%, "

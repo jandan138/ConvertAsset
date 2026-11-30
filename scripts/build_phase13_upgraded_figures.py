@@ -106,8 +106,9 @@ def build_fig5_independent_tube_upgraded(sc: Path, out_dir: Path) -> None:
     p12 = json.loads((sc / "siga_phase12_validation" / "phase12_independent_tube_validation.json").read_text(encoding="utf-8"))
     p11 = json.loads((sc / "siga_phase11_rigor" / "phase11_brazier_verification.json").read_text(encoding="utf-8"))
     p13n = json.loads((sc / "siga_phase13_upgrades" / "phase13_nomura_outer_wall_and_shell3d.json").read_text(encoding="utf-8"))
+    li15 = json.loads((sc / "siga_phase15_li2010" / "phase15_li2010_benchmarks.json").read_text(encoding="utf-8"))
 
-    fig, axes = plt.subplots(1, 3, figsize=(13.6, 3.72))
+    fig, axes = plt.subplots(1, 3, figsize=(13.6, 3.78))
 
     # ── Panel (a): Canonical Silicone Tube ──
     ax = axes[0]
@@ -116,17 +117,20 @@ def build_fig5_independent_tube_upgraded(sc: Path, out_dir: Path) -> None:
     sh = sil["locking_free_3d_shell"]
     rd = sil["ours_210dof_clamped_ends"]
     c11 = p11["curves"]
+    li_ext = li15["brazier_extended_152deg"]
 
     k_br = sil["brazier_exact"]["kappa_crit_inv_m"]
     m_br = sil["brazier_exact"]["M_crit_mnm"]
     k_ana = np.linspace(0.0, k_br * 1.15, 100)
     m_ana = 1.5 * m_br * (k_ana / k_br) * (1.0 - (1.0 / 3.0) * (k_ana / k_br) ** 2)
-    ax.plot(k_ana, m_ana, "--", color=C_DARK, lw=1.25, alpha=0.80, label="Brazier (1927) Infinite Tube")
+    ax.plot(k_ana, m_ana, "--", color=C_DARK, lw=1.20, alpha=0.80, label="Brazier (1927) Infinite Tube")
     ax.plot(c11["fine_3d_tet_fem"]["kappas_inv_m"], c11["fine_3d_tet_fem"]["moments_mnm"],
-            "-.", color=C_AMBER, lw=1.25, alpha=0.85, label="P1 3D Tet FEM (9.7k, Locks)")
+            "-.", color=C_AMBER, lw=1.20, alpha=0.85, label="P1 3D Tet FEM (9.7k, Locks)")
+    ax.plot(li_ext["kappas_inv_m"], li_ext["moments_mnm"], "v--", color=C_PURPLE, lw=1.25, ms=2.9, markevery=3, alpha=0.88,
+            label=f"Li et al. [2010] ({li_ext['n_dofs']:,}, 0% drop)")
     ax.plot(c11["classic_der"]["kappas_inv_m"], c11["classic_der"]["moments_mnm"],
-            ":", color=C_BRICK, lw=1.35, alpha=0.85, label="Classic DER (Rigid Section)")
-    ax.plot(sh["kappas_inv_m"], sh["moments_mnm"], "o-", color=C_STEEL, lw=1.80, ms=3.3, zorder=5,
+            ":", color=C_BRICK, lw=1.30, alpha=0.80, label="Classic DER (Rigid Section)")
+    ax.plot(sh["kappas_inv_m"], sh["moments_mnm"], "o-", color=C_STEEL, lw=1.80, ms=3.2, zorder=5,
             label=f"3D Shell GT ({sh['n_dofs']:,} DOFs, 0 Prior)")
     dof_ratio = int(round(sh["n_dofs"] / rd["n_dofs"]))
     ax.plot(rd["kappas_inv_m"], rd["moments_mnm"], "-", color=C_OURS, lw=2.15, zorder=6,
@@ -134,23 +138,23 @@ def build_fig5_independent_tube_upgraded(sc: Path, out_dir: Path) -> None:
 
     ax.annotate(
         f"3D Shell Kink Drop\n($-{sh['post_buckling_drop_pct']:.1f}\\%$, {sh['m_peak_mnm']:.1f}$\\to${sh['m_post_min_mnm']:.1f})",
-        xy=(sh["kappas_inv_m"][-3], sh["moments_mnm"][-3]), xytext=(4.85, 1.3),
+        xy=(sh["kappas_inv_m"][-3], sh["moments_mnm"][-3]), xytext=(4.70, 1.1),
         arrowprops=dict(arrowstyle="->", color=C_STEEL, lw=0.95),
-        fontsize=6.3, color=C_STEEL, fontweight="bold",
+        fontsize=6.1, color=C_STEEL, fontweight="bold",
     )
     ax.annotate(
         f"Ours Deep Kink Drop\n($-{rd['post_buckling_drop_pct']:.1f}\\%$, {rd['m_peak_mnm']:.1f}$\\to${rd['m_post_min_mnm']:.1f})",
         xy=(rd["kappas_inv_m"][int(np.argmin(rd["moments_mnm"][18:])) + 18], rd["m_post_min_mnm"]),
-        xytext=(6.65, 26.2),
+        xytext=(6.60, 23.0),
         arrowprops=dict(arrowstyle="->", color=C_OURS, lw=0.95),
-        fontsize=6.3, color=C_OURS, fontweight="bold",
+        fontsize=6.1, color=C_OURS, fontweight="bold",
     )
     ax.set_xlabel(r"Mean Curvature $\kappa$ ($\mathrm{m}^{-1}$)")
     ax.set_ylabel(r"Bending Moment $M$ ($\mathrm{mN\cdot m}$)")
-    ax.set_title("(a) Locking-Free 3D Shell GT vs. Ours (Silicone)", pad=6)
+    ax.set_title("(a) Locking-Free 3D Shell GT vs. Li [2010] & Ours", pad=6)
     ax.grid(True, axis="y", alpha=0.85)
-    ax.legend(loc="upper left", frameon=True, facecolor="#ffffff", framealpha=0.92, edgecolor="#e2e8f0", fontsize=6.0)
-    ax.set_xlim(0.0, 10.4); ax.set_ylim(0.0, 35.5)
+    ax.legend(loc="upper left", frameon=True, facecolor="#ffffff", framealpha=0.92, edgecolor="#e2e8f0", fontsize=5.65)
+    ax.set_xlim(0.0, 10.4); ax.set_ylim(0.0, 38.5)
 
     # ── Panel (b): Tanaka & Noguchi (2006) Peer-Reviewed MITC4 Benchmark ──
     ax = axes[1]
@@ -200,13 +204,14 @@ def build_fig5_independent_tube_upgraded(sc: Path, out_dir: Path) -> None:
     ax.legend(loc="lower left", frameon=True, facecolor="#ffffff", framealpha=0.92, edgecolor="#e2e8f0", fontsize=5.95)
     ax.set_xlim(0.0, 0.85); ax.set_ylim(0.0, 8.65)
 
-    # ── Panel (c): UPGRADED 4-Model Zero-Tuning Physics Decomposition on Nomura et al. (2026) ──
+    # ── Panel (c): UPGRADED Nomura (2026) Head-to-Head vs. Li et al. (2010), 3D Shell & 3D MPM ──
     ax = axes[2]
     _despine(ax)
     npub = p13n["published_nomura"]
     r_ctr = p13n["phase12_centerline_rod_h1p5"]
     r_out = p13n["phase13_outer_wall_rod"]["1.5"]
     sh3 = p13n["phase13_independent_shell3d_h1p5"]
+    li_nom = li15["nomura_3pt_h1p5"]
 
     f0L_80 = 32.0 * math.pi * 0.47e6 * 1.5e-3 * (6.5e-3) ** 3 / ((1.0 - 0.5**2) * 0.080) * 1e3
     f0L_130 = f0L_80 * (80.0 / 130.0)
@@ -219,45 +224,56 @@ def build_fig5_independent_tube_upgraded(sc: Path, out_dir: Path) -> None:
     ax.plot(npub["exp_curve_dL"], exp_fl, "-", color=C_BRICK, lw=2.05, zorder=5,
             label=r"Real Exp. ($\pm 1\sigma$, $42.7$, $-46.2\%$)")
 
-    # 2. Nomura 3D Hybrid-MPM (L = 130 mm)
+    # 2. Li et al. (CGF 2010) Faithful Two-Phase Decoupled Cosserat + Laplacian (2,507 DOFs!)
+    ax.plot(li_nom["dL"], li_nom["FL_mnm"], "v--", color="#9333ea", lw=1.60, ms=3.2, markevery=3, zorder=6,
+            label=rf"Li et al. [2010] (2.5k, 80% flat, 0% drop)")
+
+    # 3. Nomura 3D Hybrid-MPM (L = 130 mm)
     mpm_fl = [v * f0L_130 for v in npub["sim_mpm_curve_F_norm"]]
     ax.plot(npub["sim_mpm_curve_dL"], mpm_fl, ":", color=C_MUTED, lw=1.45, zorder=3,
             label=r"Nomura 3D MPM ($33.4$, $\approx 0\%$ drop)")
 
-    # 3. HERO MODEL: Ours Single Unified Outer-Wall 1D C^1 Rod (Calladine-Vlasov + Flat-Ribbon, 330 DOFs)
+    # 4. HERO MODEL: Ours Single Unified Outer-Wall 1D C^1 Rod (Calladine-Vlasov + n>=3 Crown Dent, 330 DOFs)
     ax.plot(r_out["dL"], r_out["FL_mnm"], "-", color=C_OURS, lw=2.25, zorder=7,
-            label=rf"Ours Outer-Wall ({r_out['FL_peak_mnm']:.1f}, $-{r_out['post_buckling_drop_pct']:.0f}\%$)")
+            label=rf"Ours Outer-Wall (330, {r_out['FL_peak_mnm']:.1f}, $-{r_out['post_buckling_drop_pct']:.0f}\%$)")
 
-    # 4. Ours Outer-Wall + Exact Cowper-Timoshenko Stubby-Tube Shear (L/D = 5)
-    ax.plot(r_out["dL_with_timoshenko_shear"], r_out["FL_mnm"], "-.", color=C_OURS_LT, lw=1.55, zorder=6,
+    # 5. Ours Outer-Wall + Exact Cowper-Timoshenko Stubby-Tube Shear (L/D = 5)
+    ax.plot(r_out["dL_with_timoshenko_shear"], r_out["FL_mnm"], "-.", color=C_OURS_LT, lw=1.50, zorder=6,
             label=rf"Ours + Cowper Shear ($\Delta^*/L{{=}}{r_out['dL_timoshenko_at_peak']:.3f}$)")
 
-    # 5. Independent Locking-Free 6,240-DOF 3D Cylindrical Shell (Zero Prior, D_s=25mm)
-    ax.plot(sh3["dL"], sh3["FL_mnm"], "o-", color=C_PURPLE, lw=1.50, ms=2.4, markevery=3, zorder=5,
+    # 6. Independent Locking-Free 6,240-DOF 3D Cylindrical Shell (Zero Prior, D_s=25mm)
+    ax.plot(sh3["dL"], sh3["FL_mnm"], "o-", color=C_STEEL, lw=1.35, ms=2.3, markevery=3, zorder=4,
             label=rf"3D Thin Shell (6.2k, {sh3['FL_peak_mnm']:.1f}, $-{sh3['post_buckling_drop_pct']:.0f}\%$)")
 
-    # 6. Ablation: Centerline-Pinned 1D Rod (bypasses outer-wall contact)
+    # 7. Ablation: Centerline-Pinned 1D Rod (bypasses outer-wall contact)
     ctr_fl = [f * 80.0 for f in r_ctr["F_n"]]
-    ax.plot(r_ctr["dL"], ctr_fl, "--", color=C_AMBER, lw=1.20, alpha=0.68, zorder=2,
+    ax.plot(r_ctr["dL"], ctr_fl, "--", color=C_AMBER, lw=1.10, alpha=0.62, zorder=2,
             label=rf"Ablation: Centerline ({r_ctr['FL_peak_nm']*1e3:.1f}, $0.120$)")
 
-    # Clean non-overlapping callout highlighting our single unified outer-wall model!
+    # Crisp non-overlapping callouts contrasting Li (2010) 0% drop vs Ours -52.2% snap-through!
     ax.annotate(
-        f"Single Outer-Wall Model (330 DOF):\n"
-        f"{r_out['FL_peak_mnm']:.1f} mN$\\cdot$m (> 3D MPM 33.4)\n"
-        f"& $-{r_out['post_buckling_drop_pct']:.1f}\\%$ snap-through drop!",
-        xy=(r_out["dL_at_peak"], r_out["FL_peak_mnm"]), xytext=(0.155, 2.5),
-        arrowprops=dict(arrowstyle="->", color=C_OURS, lw=1.0),
-        fontsize=5.95, color=C_DARK, fontweight="bold",
-        bbox=dict(boxstyle="round,pad=0.28", fc="#f0fdf4", ec="#86efac", lw=0.7),
+        "Li [2010] flattens 80%\nunder blade, yet 0% drop\n(no two-way " + r"$\mathbf{I}_{\mathrm{eff}}$" + ")",
+        xy=(0.28, 67.2), xytext=(0.155, 65.0),
+        arrowprops=dict(arrowstyle="->", color="#9333ea", lw=0.95),
+        fontsize=5.65, color="#6b21a8", fontweight="bold",
+        bbox=dict(boxstyle="round,pad=0.24", fc="#faf5ff", ec="#d8b4fe", lw=0.65),
+    )
+    ax.annotate(
+        f"Ours (330 DOF, 0 tuning):\n"
+        f"{r_out['FL_peak_mnm']:.1f} mN$\\cdot$m (>3D MPM)\n"
+        f"& $-{r_out['post_buckling_drop_pct']:.1f}\\%$ drop!",
+        xy=(r_out["dL_at_peak"], r_out["FL_peak_mnm"]), xytext=(0.155, 1.8),
+        arrowprops=dict(arrowstyle="->", color=C_OURS, lw=0.95),
+        fontsize=5.75, color=C_DARK, fontweight="bold",
+        bbox=dict(boxstyle="round,pad=0.24", fc="#f0fdf4", ec="#86efac", lw=0.65),
     )
 
     ax.set_xlabel(r"Normalized Indenter Deflection $\Delta / L$")
     ax.set_ylabel(r"Moment Proxy $F \cdot L$ ($\mathrm{mN\cdot m}$)")
-    ax.set_title("(c) Real Silicone 3-Pt Bending (Nomura [2026], Zero Tuning)", pad=6)
+    ax.set_title("(c) Real Silicone 3-Pt Bending (Nomura [2026])", pad=6)
     ax.grid(True, axis="y", alpha=0.85)
-    ax.legend(loc="upper right", frameon=True, facecolor="#ffffff", framealpha=0.93, edgecolor="#e2e8f0", fontsize=5.35)
-    ax.set_xlim(0.0, 0.38); ax.set_ylim(0.0, 68.0)
+    ax.legend(loc="upper left", frameon=True, facecolor="#ffffff", framealpha=0.93, edgecolor="#e2e8f0", fontsize=5.15)
+    ax.set_xlim(0.0, 0.37); ax.set_ylim(0.0, 88.0)
 
     fig.tight_layout(w_pad=1.5)
     _save_fig(fig, out_dir, "fig_independent_tube_validation")
@@ -390,19 +406,20 @@ def build_fig_real_3dgs_novel_view(sc: Path, out_dir: Path) -> None:
     gs = fig.add_gridspec(1, 2, width_ratios=[1.82, 1.0], wspace=0.27)
 
     # Left: 3x4 Real Held-Out Cam 2 Unseen-Future Visual Matrix (Rope + Both Cloths!)
+    pe = j["per_episode"]
     show_cases = [
-        ("rope_double_hand", "1D Rope (130 DOFs)\n21.36 dB | 0.905 SSIM"),
-        ("double_lift_cloth_1", "2D Cloth (588 DOFs)\n0.801 SSIM | 47 FPS"),
-        ("single_lift_cloth_1", "2D Pinch (588 DOFs)\n+0.46 dB vs EqVol"),
+        ("rope_double_hand", f"1D Rope (130 DOFs)\n{pe['rope_double_hand']['aniso_c1']['novel_cam2_psnr_db']:.2f} dB | {pe['rope_double_hand']['aniso_c1']['novel_cam2_ssim']:.3f} SSIM"),
+        ("double_lift_cloth_1", f"2D Cloth (588 DOFs)\n{pe['double_lift_cloth_1']['aniso_c1']['novel_cam2_ssim']:.3f} SSIM | {pe['double_lift_cloth_1']['aniso_c1']['render_fps_424x240']:.0f} FPS"),
+        ("single_lift_cloth_1", f"2D Pinch (588 DOFs)\n+{pe['single_lift_cloth_1']['novel_cam2_psnr_gain_vs_eqvol_db']:.2f} dB vs EqVol"),
     ]
     gs_left = gs[0].subgridspec(3, 4, wspace=0.05, hspace=0.09)
     col_titles = [
         "Real Cam 2 (Held-Out)",
         r"Ours Aniso $C^1$-3DGS",
+        r"No-Jacobian (No $\mathbf{F}_k$)",
         "Iso Equal-Vol (Holes)",
-        "Iso Free (Blurry/Gaps)",
     ]
-    col_colors = [C_DARK, C_OURS, C_BRICK, C_STEEL]
+    col_colors = [C_DARK, C_OURS, C_PURPLE, C_BRICK]
 
     for r, (c, row_lbl) in enumerate(show_cases):
         y0, y1, x0, x1 = vis[f"{c}_cam2_roi"]
@@ -418,8 +435,8 @@ def build_fig_real_3dgs_novel_view(sc: Path, out_dir: Path) -> None:
         imgs = [
             vis[f"{c}_cam2_real_rgb"][ya:yb, xa:xb],
             vis[f"{c}_cam2_aniso_rgb"][ya:yb, xa:xb],
+            vis[f"{c}_cam2_noF_rgb"][ya:yb, xa:xb],
             vis[f"{c}_cam2_iso_vol_rgb"][ya:yb, xa:xb],
-            vis[f"{c}_cam2_iso_free_rgb"][ya:yb, xa:xb],
         ]
         for j_i, im in enumerate(imgs):
             ax = fig.add_subplot(gs_left[r, j_i])
@@ -443,23 +460,25 @@ def build_fig_real_3dgs_novel_view(sc: Path, out_dir: Path) -> None:
     ep_lbls = ["1D Rope\n(Single)", "1D Rope\n(Double)", "2D Cloth\n(Double)", "2D Cloth\n(Pinch)", "4-Ep.\nMean"]
     pe = j["per_episode"]
     s_an = [pe[k]["aniso_c1"]["novel_cam2_ssim"] for k in ep_keys] + [j["summary"]["4_episode_mean_novel_cam2_aniso_ssim"]]
+    s_nf = [pe[k]["aniso_no_F"]["novel_cam2_ssim"] for k in ep_keys] + [j["summary"]["4_episode_mean_novel_cam2_noF_ssim"]]
     s_ev = [pe[k]["iso_equal_vol"]["novel_cam2_ssim"] for k in ep_keys] + [j["summary"]["4_episode_mean_novel_cam2_iso_eqvol_ssim"]]
     s_fr = [pe[k]["iso_advected"]["novel_cam2_ssim"] for k in ep_keys] + [j["summary"]["4_episode_mean_novel_cam2_iso_free_ssim"]]
 
     x = np.arange(len(ep_lbls))
-    w = 0.26
-    b1 = ax_top.bar(x - w, s_ev, w, color=C_BRICK, alpha=0.86, label="Iso Equal-Vol")
-    b2 = ax_top.bar(x,     s_fr, w, color=C_STEEL, alpha=0.86, label="Iso Free")
-    b3 = ax_top.bar(x + w, s_an, w, color=C_OURS, alpha=0.95, label=r"Ours Aniso $C^1$-3DGS")
-    for rect in b3:
+    w = 0.20
+    ax_top.bar(x - 1.5 * w, s_ev, w, color=C_BRICK, alpha=0.86, label="Iso EqVol")
+    ax_top.bar(x - 0.5 * w, s_nf, w, color=C_PURPLE, alpha=0.86, label=r"No-$\mathbf{F}_k$ Aniso")
+    ax_top.bar(x + 0.5 * w, s_fr, w, color=C_STEEL, alpha=0.86, label="Iso Free")
+    b4 = ax_top.bar(x + 1.5 * w, s_an, w, color=C_OURS, alpha=0.95, label=r"Ours $C^1$-3DGS")
+    for rect in b4:
         v = rect.get_height()
-        ax_top.text(rect.get_x() + rect.get_width() / 2.0, v + 0.012, f"{v:.3f}", ha="center", va="bottom", fontsize=6.1, color=C_OURS, fontweight="bold")
+        ax_top.text(rect.get_x() + rect.get_width() / 2.0, v + 0.012, f"{v:.3f}", ha="center", va="bottom", fontsize=5.8, color=C_OURS, fontweight="bold")
     ax_top.set_xticks(x); ax_top.set_xticklabels(ep_lbls, fontsize=6.8)
     ax_top.set_ylabel("Held-Out Cam 2 SSIM")
     ax_top.set_title(f"(b) Unseen-Future Novel-View SSIM ({j['summary']['4_episode_mean_render_fps_424x240']:.0f} FPS)", pad=5, fontsize=8.4)
     ax_top.set_ylim(0.45, 1.02)
     ax_top.grid(True, axis="y", alpha=0.85)
-    ax_top.legend(loc="lower left", ncol=3, frameon=True, facecolor="#ffffff", framealpha=0.92, edgecolor="#e2e8f0", fontsize=5.8, columnspacing=0.6)
+    ax_top.legend(loc="lower left", ncol=2, frameon=True, facecolor="#ffffff", framealpha=0.92, edgecolor="#e2e8f0", fontsize=5.5, columnspacing=0.6)
 
     # Bottom-Right: Dual 1D Rod + 2D Shell Real-Camera EWA Photometric Implicit Adjoint Parity
     ax_bot = fig.add_subplot(gs_right[1])
@@ -547,10 +566,13 @@ def build_figS6_upgraded(sc: Path, out_dir: Path) -> None:
     ax = fig.add_subplot(gs[1, 0])
     _despine(ax)
     c11 = p11["curves"]
+    li15 = json.loads((sc / "siga_phase15_li2010" / "phase15_li2010_benchmarks.json").read_text(encoding="utf-8"))
+    li_ext = li15["brazier_extended_152deg"]
     ax.plot(sil_sh["kappas_inv_m"], sil_sh["ovals_pct"], "o-", color=C_STEEL, lw=1.8, ms=3.5, label="3D Shell GT Max Oval. (kink site)")
     ax.plot(sil_sh["kappas_inv_m"], sil_sh["oval_mid_pct"], "o--", color=C_STEEL, lw=1.2, ms=2.8, alpha=0.65, label="3D Shell GT Midspan (elastic unload)")
     ax.plot(sil_rd["kappas_inv_m"], sil_rd["ovals_pct"], "-", color=C_OURS, lw=2.1, label=f"Ours 210-DOF Max Oval. ({sil_rd['max_oval_pct']:.1f}%, physical stop)")
     ax.plot(c11["fine_3d_tet_fem"]["kappas_inv_m"], c11["fine_3d_tet_fem"]["ovals_pct"], "-.", color=C_AMBER, lw=1.35, label="P1 3D Tet FEM (5.2% locked)")
+    ax.plot(li_ext["kappas_inv_m"], li_ext["ovals_pct"], "v--", color=C_PURPLE, lw=1.25, ms=2.8, markevery=3, label="Li et al. [2010] (1.6k, 1.0% pure bend)")
     ax.plot(c11["classic_der"]["kappas_inv_m"], c11["classic_der"]["ovals_pct"], ":", color=C_BRICK, lw=1.4, label="Classic DER (0% rigid)")
     ax.axhline(22.22, color=C_DARK, ls=":", lw=0.85, alpha=0.65)
     ax.text(0.35, 24.5, r"Brazier Critical $\zeta^* = \frac{2}{9}$ (22.2%)", fontsize=6.7, color=C_DARK)
@@ -590,7 +612,7 @@ def build_figS6_upgraded(sc: Path, out_dir: Path) -> None:
     o09, o12, o15 = orods["0.9"]["FL_peak_mnm"], orods["1.2"]["FL_peak_mnm"], orods["1.5"]["FL_peak_mnm"]
     m09, m12, m15 = mpm_fl[0], mpm_fl[1], mpm_fl[2]
     ax.annotate(
-        "Outer-Wall 1D vs. 3D MPM (All Drop -54% to -62%):\n"
+        "Outer-Wall 1D vs. 3D MPM (All Drop -52% to -61%):\n"
         f"  0.9 mm: {o09:.1f} vs {m09:.1f} ({(o09-m09)/m09*100:+.1f}%)\n"
         f"  1.2 mm: {o12:.1f} vs {m12:.1f} ({(o12-m12)/m12*100:+.1f}%)\n"
         f"  1.5 mm: {o15:.1f} vs {m15:.1f} ({(o15-m15)/m15*100:+.1f}%)",

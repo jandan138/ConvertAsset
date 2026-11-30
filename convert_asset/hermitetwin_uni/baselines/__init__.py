@@ -22,6 +22,11 @@ from .fem3d_tet_warp import (
     TetFEMResult,
     build_multilayer_hollow_tube_tet_mesh,
 )
+from .li2010_elastic_tube_baseline import (
+    Li2010ElasticTubeBaseline,
+    Li2010TubeSurfaceMesh,
+    build_li2010_tube_surface_mesh,
+)
 
 __all__ = [
     "C0DiscreteShellMesh",
@@ -30,10 +35,13 @@ __all__ = [
     "DERRodMesh",
     "DiscreteElasticRodBaseline",
     "HollowTetMesh3D",
+    "Li2010ElasticTubeBaseline",
+    "Li2010TubeSurfaceMesh",
     "StableNeoHookeanTetSolver",
     "TetFEMResult",
     "build_c0_rect_shell_mesh",
     "build_der_straight_rod",
+    "build_li2010_tube_surface_mesh",
     "build_multilayer_hollow_tube_tet_mesh",
 ]
 

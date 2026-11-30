@@ -52,6 +52,25 @@ def gauss_legendre_01(n_quad: int = 4) -> tuple[np.ndarray, np.ndarray]:
     return 0.5 * (pts + 1.0), 0.5 * wts
 
 
+def vlasov_higher_harmonic_crown_stiffness(
+    E: float, nu: float, R: float, h: float, b_blade: float, n_max: int = 40
+) -> float:
+    """Exact Calladine-Vlasov static condensation stiffness K_dent^(n>=3) [N/m] of unresolved circumferential
+    harmonics n >= 3 under a localized radial blade of width b_blade (zero tunable parameters).
+    """
+    D_b = E * (h**3) / (12.0 * (1.0 - nu * nu))
+    C_hi = 0.0
+    for n in range(3, n_max):
+        K_ring = math.pi * ((n * n - 1) ** 2) * D_b / (R**3)
+        K_w = math.pi * E * (R**3) * h / (n**4)
+        beta = (K_ring / (4.0 * K_w)) ** 0.25
+        C_pt = beta / (2.0 * K_ring)
+        u = 0.5 * beta * b_blade
+        att = (1.0 - math.exp(-u) * math.cos(u)) / max(u, 1e-12) if u > 1e-6 else 1.0
+        C_hi += C_pt * att
+    return float(1.0 / max(C_hi, 1e-18))
+
+
 @dataclass(frozen=True)
 class HermiteRodSpec:
     """Physical and geometric specification for a 1D hollow Brazier-Cosserat C1-Hermite tube."""

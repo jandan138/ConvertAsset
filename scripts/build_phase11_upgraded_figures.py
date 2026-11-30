@@ -106,17 +106,17 @@ def build_fig3_upgraded(sc: Path, out_dir: Path) -> None:
     m2 = json.loads((sc / "siga_phase5" / "siga_m2_academic_tables.json").read_text(encoding="utf-8"))
     t1 = m2["table1"]
     p11 = json.loads((sc / "siga_phase11_rigor" / "phase11_brazier_verification.json").read_text(encoding="utf-8"))
+    li15 = json.loads((sc / "siga_phase15_li2010" / "phase15_li2010_benchmarks.json").read_text(encoding="utf-8"))
     sp = p11["spec"]
     crv = p11["curves"]
 
     fig, axes = plt.subplots(1, 3, figsize=(13.2, 3.60))
 
-    # (a) 5-Way Brazier Exact Analytical Proof & 10,560-Tet 3D FEM Verification
+    # (a) 6-Way Brazier Exact Analytical Proof vs. Li et al. (2010), 3D Tet FEM, Classic DER & Biased Model
     ax = axes[0]
     _despine(ax)
     k_crit = sp["kappa_crit_inv_m"]
     m_crit = sp["M_crit_mnm"]
-    # Plot exact classical Brazier (1927) analytical branch M(k) = (3/2)*M_crit*(k/k_crit)*(1 - (1/3)*(k/k_crit)^2)
     k_ana = np.linspace(0.0, k_crit * 1.18, 120)
     m_ana = 1.5 * m_crit * (k_ana / k_crit) * (1.0 - (1.0 / 3.0) * (k_ana / k_crit) ** 2)
     ax.plot(k_ana, m_ana, "-", color=C_DARK, lw=1.45, alpha=0.85, label=rf"Brazier (1927) Exact ($M_{{\mathrm{{crit}}}}={m_crit:.2f}$)")
@@ -125,31 +125,34 @@ def build_fig3_upgraded(sc: Path, out_dir: Path) -> None:
 
     c_fem = crv["fine_3d_tet_fem"]
     c_der = crv["classic_der"]
+    c_li = li15["brazier_21step"]
     c_spd = crv["old_biased_spd_exact"]
     c_kink = crv["ours_kink_exact_calladine"]
 
-    ax.plot(c_fem["kappas_inv_m"], c_fem["moments_mnm"], "o--", color=C_STEEL, lw=1.45, ms=3.5,
-            label=f"3D Tet FEM ({c_fem['n_tets']:,} tets, {c_fem['wall_time_s']:.0f}s)")
-    ax.plot(c_der["kappas_inv_m"], c_der["moments_mnm"], ":", color=C_BRICK, lw=1.55,
+    ax.plot(c_fem["kappas_inv_m"], c_fem["moments_mnm"], "o--", color=C_STEEL, lw=1.40, ms=3.2,
+            label=f"3D Tet FEM ({c_fem['n_tets']:,} tets, Locks)")
+    ax.plot(c_li["kappas_inv_m"], c_li["moments_mnm"], "v--", color="#6b46c1", lw=1.35, ms=3.4, markevery=2, alpha=0.90,
+            label=f"Li et al. [2010] ({c_li['n_dofs']:,} DOFs, 0.7% ov.)")
+    ax.plot(c_der["kappas_inv_m"], c_der["moments_mnm"], ":", color=C_BRICK, lw=1.50,
             label="Classic DER (Rigid Section)")
-    ax.plot(c_spd["kappas_inv_m"], c_spd["moments_mnm"], "-.", color=C_AMBER, lw=1.55,
+    ax.plot(c_spd["kappas_inv_m"], c_spd["moments_mnm"], "-.", color=C_AMBER, lw=1.45,
             label=r"Biased $+{\frac{5}{8}}\zeta^2$ ($\mathrm{d}M/\mathrm{d}\kappa=+0.34$)")
-    ax.plot(c_kink["kappas_inv_m"], c_kink["moments_mnm"], "D-", color=C_OURS, lw=2.0, ms=3.8,
-            label=rf"Ours Piecewise-$C^1$ ({c_kink['rel_err_pct']:.2f}% err)")
+    ax.plot(c_kink["kappas_inv_m"], c_kink["moments_mnm"], "D-", color=C_OURS, lw=2.0, ms=3.6, zorder=8,
+            label=rf"Ours Piecewise-$C^1$ (210 DOFs, {c_kink['rel_err_pct']:.2f}%)")
 
     ax.annotate("Snap-Through\n" + r"($\zeta^*=\frac{2}{9},\;\mathrm{d}M/\mathrm{d}\kappa=0$)",
-                xy=(k_crit, m_crit), xytext=(3.85, 7.2),
-                arrowprops=dict(arrowstyle="->", color=C_OURS, lw=1.0), fontsize=7.0, color=C_OURS, fontweight="bold")
-    ax.annotate("P1 Tet Locking\n" + r"($\nu=0.45$, 9.7k DOFs)",
-                xy=(5.90, 36.0), xytext=(4.35, 42.2),
-                arrowprops=dict(arrowstyle="->", color=C_STEEL, lw=0.95), fontsize=6.8, color=C_STEEL, fontweight="bold")
+                xy=(k_crit, m_crit), xytext=(3.65, 5.2),
+                arrowprops=dict(arrowstyle="->", color=C_OURS, lw=1.0), fontsize=6.7, color=C_OURS, fontweight="bold")
+    ax.annotate("No Two-Way Brazier\n(Li [2010] & DER +77%)",
+                xy=(6.44, 30.3), xytext=(4.15, 43.0),
+                arrowprops=dict(arrowstyle="->", color="#6b46c1", lw=0.90), fontsize=6.3, color="#6b46c1", fontweight="bold")
 
     ax.set_xlabel(r"Mean Curvature $\kappa$ ($\mathrm{m}^{-1}$)")
     ax.set_ylabel(r"Bending Moment $M$ ($\mathrm{mN\cdot m}$)")
-    ax.set_title("(a) Brazier Limit Point vs. 3D FEM & Biased Models", pad=6)
+    ax.set_title("(a) Brazier Limit Point vs. Li [2010], 3D FEM & DER", pad=6)
     ax.grid(True, axis="y", alpha=0.85)
-    ax.legend(loc="upper left", frameon=False, fontsize=6.55, handlelength=2.0)
-    ax.set_xlim(0.0, 8.65); ax.set_ylim(0.0, 49.0)
+    ax.legend(loc="upper left", frameon=True, facecolor="#ffffff", framealpha=0.92, edgecolor="#e2e8f0", fontsize=5.85, handlelength=1.8)
+    ax.set_xlim(0.0, 8.65); ax.set_ylim(0.0, 51.5)
 
     # (b) 1D Cantilever Convergence (log-log)
     ax = axes[1]

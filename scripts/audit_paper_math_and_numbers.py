@@ -41,6 +41,7 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
     p12 = json.loads((scratch_root / "siga_phase12_validation" / "phase12_independent_tube_validation.json").read_text(encoding="utf-8"))
     p13n = json.loads((scratch_root / "siga_phase13_upgrades" / "phase13_nomura_outer_wall_and_shell3d.json").read_text(encoding="utf-8"))
     p13g = json.loads((scratch_root / "siga_phase13_upgrades" / "phase13_real_3dgs_phystwin.json").read_text(encoding="utf-8"))
+    li15 = json.loads((scratch_root / "siga_phase15_li2010" / "phase15_li2010_benchmarks.json").read_text(encoding="utf-8"))
 
     print("=== 1. Formula-to-Code Algebraic Parity ===")
     _check("p_al = a2 * (k1 * k1 - k2 * k2) + wp.float64(2.0) * b2 * k1 * k2" in rod_py,
@@ -127,18 +128,24 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
         (f"{colt['mean_pareto_c1']['c1_2x_proxy_tf']['mean_twist_rmse_mm']:.2f}", "Phase 13 Coltraro C1 2x+TF twist 35.33"),
         (f"{colt['per_fabric']['denim']['c1']['c1_2x_proxy_tf']['fold_rmse_mm']:.2f}", "Phase 13 Coltraro Denim C1 2x+TF fold 23.82"),
         (f"{colt['mean_full_lay_c1']['c1_1x_proxy_tf']['mean_full_lay_rmse_mm']:.2f}", "Phase 13 Coltraro Full-Lay C1 1x+TF 105.67"),
-        ("38/38", "Automated 38/38 GPU/CPU tests"),
+        ("42/42", "Automated 42/42 GPU/CPU tests"),
         (f"{p12['canonical_silicone_tube']['locking_free_3d_shell']['m_peak_mnm']:.2f}", "Phase 12 10,476-DOF 3D shell peak 20.23"),
         (f"{p12['canonical_silicone_tube']['locking_free_3d_shell']['post_buckling_drop_pct']:.1f}", "Phase 12 3D shell drop 64.3%"),
         (f"{p12['canonical_silicone_tube']['ours_210dof_clamped_ends']['post_buckling_drop_pct']:.1f}", "Phase 14 Canonical rod deep drop 67.9%"),
         (f"{p12['benchmark_summary']['tanaka2006_peak_err_clamped_pct']:.2f}", "Phase 14 Tanaka 2006 zero-tuning err +5.49%"),
-        (f"{p13n['phase13_outer_wall_rod']['1.5']['FL_peak_mnm']:.2f}", "Phase 14 Nomura Outer-Wall 1D peak 35.80"),
-        (f"{p13n['phase13_outer_wall_rod']['1.5']['post_buckling_drop_pct']:.1f}", "Phase 14 Nomura Outer-Wall drop 54.0%"),
+        (f"{p13n['phase13_outer_wall_rod']['1.5']['FL_peak_mnm']:.2f}", "Phase 15 Nomura Outer-Wall+Vlasov 1D peak 35.13"),
+        (f"{p13n['phase13_outer_wall_rod']['1.5']['post_buckling_drop_pct']:.1f}", "Phase 15 Nomura Outer-Wall+Vlasov drop 52.2%"),
+        (f"{p13n['phase13_outer_wall_rod']['1.5']['dL_timoshenko_at_peak']:.3f}", "Phase 15 Nomura Cowper-Timoshenko peak stroke 0.178"),
         ("46.2", "Nomura 2026 exp drop 46.2%"),
         (f"{p13n['phase13_independent_shell3d_h1p5']['FL_peak_mnm']:.2f}", "Phase 14 Nomura 3D shell peak 21.70"),
         (f"{p13n['phase13_independent_shell3d_h1p5']['dL_at_peak']:.3f}", "Phase 14 Nomura 3D shell onset 0.190"),
-        (f"{p13g['summary']['4_episode_mean_novel_cam2_aniso_ssim']:.4f}", "Phase 13 PhysTwin Cam2 novel Aniso SSIM 0.7903"),
-        (f"{p13g['summary']['4_episode_mean_novel_cam2_aniso_psnr_db']:.2f}", "Phase 13 PhysTwin Cam2 novel Aniso PSNR 17.53"),
+        (f"{li15['brazier_21step']['rel_err_pct']:.2f}", "Phase 15 Li (2010) Brazier +76.70%"),
+        (f"{li15['nomura_3pt_h1p5']['FL_peak_mnm']:.2f}", "Phase 15 Li (2010) Nomura monotonic 88.10"),
+        (f"{li15['nomura_3pt_h1p5']['max_flattening_pct']:.1f}", "Phase 15 Li (2010) Nomura 80.1% wall flattening"),
+        (f"{li15['barb_3olive_pinch_calibrated']['pull_off_mu085_n']:.2f}", "Phase 15 Li (2010) Barb 4.97 N"),
+        (f"{p13g['summary']['4_episode_mean_novel_cam2_aniso_ssim']:.4f}", "Phase 15 PhysTwin Cam2 novel Aniso SSIM 0.7879"),
+        (f"{p13g['summary']['4_episode_mean_novel_cam2_noF_ssim']:.4f}", "Phase 15 PhysTwin Cam2 novel No-F SSIM 0.7785"),
+        (f"{p13g['summary']['4_episode_mean_novel_cam2_aniso_psnr_db']:.2f}", "Phase 15 PhysTwin Cam2 novel Aniso PSNR 17.48"),
         (f"{p13g['summary']['adjoint_rgb_verification']['rod_1d_rel_err_pct']:.4f}", "Phase 13 1D RGB adjoint err 0.0064%"),
         (f"{p13g['summary']['adjoint_rgb_verification']['shell_2d_rel_err_pct']:.4f}", "Phase 13 2D RGB adjoint err 0.0738%"),
         ("18.72", "Reconciled PhysTwin single_lift_cloth_1 Chamfer 18.72"),
@@ -167,13 +174,15 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
         ("20.23", "Supplement Phase 12 3D shell peak 20.23"),
         ("7,143.3", "Supplement Phase 14 Tanaka zero-tuning clamped peak 7,143.3"),
         ("6,977.2", "Supplement Phase 14 Tanaka zero-tuning free peak 6,977.2"),
-        ("35.80", "Supplement Phase 14 Nomura Outer-Wall 1D peak 35.80"),
-        ("54.0", "Supplement Phase 14 Nomura Outer-Wall 1D drop 54.0%"),
+        ("35.13", "Supplement Phase 15 Nomura Outer-Wall+Vlasov 1D peak 35.13"),
+        ("52.2", "Supplement Phase 15 Nomura Outer-Wall+Vlasov 1D drop 52.2%"),
+        ("88.10", "Supplement Phase 15 Li (2010) Nomura monotonic 88.10"),
         ("21.70", "Supplement Phase 14 Nomura 3D shell peak 21.70"),
-        ("0.7903", "Supplement Phase 13 PhysTwin Cam2 novel Aniso SSIM 0.7903"),
+        ("0.7879", "Supplement Phase 15 PhysTwin Cam2 novel Aniso SSIM 0.7879"),
+        ("0.7785", "Supplement Phase 15 PhysTwin Cam2 novel No-F SSIM 0.7785"),
         ("0.0064", "Supplement Phase 13 1D RGB adjoint err 0.0064%"),
         ("0.0738", "Supplement Phase 13 2D RGB adjoint err 0.0738%"),
-        ("38-test", "Supplement 38-test GPU archive"),
+        ("42-test", "Supplement 42-test GPU archive"),
     ]:
         _check(tok in supp_tex, f"supplemental.tex contains verified value {tok} ({desc})", failures)
 
@@ -183,10 +192,12 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
         (r"\b52\.85\b", "stale 52.85 C0 fold"),
         (r"\b40\.24\b", "stale 40.24 C1 fold"),
         (r"\b57\.66\b|\b57\.7\b", "stale 57.66/57.7 Polyester fold"),
-        (r"27/27|27-test|32/32|32-test|34/34|34-test|36/36|36-test", "stale 27/32/34/36-test count"),
+        (r"27/27|27-test|32/32|32-test|34/34|34-test|36/36|36-test|38/38|38-test", "stale test count"),
         (r"19\.07\\?,?\s*mm|\b18\.10\b|\b56\.05\b|\b55\.14\b", "stale unreconciled single_lift_cloth_1 numbers"),
         (r"\+3\.42", "stale +3.42 dB (should be +3.43 dB)"),
         (r"\b30\.24\b|\b20\.86\b|\b41\.18\b|\b6,?970\.1\b", "stale Phase 12/13 pre-Vlasov tube numbers"),
+        (r"\b35\.80\b|\b0\.7903\b", "stale Phase 14 pre-crown-dent/3-mode-3DGS numbers"),
+        (r"mass-spring/shell rings", "stale Li (2010) mischaracterization"),
     ]
     for pat, label in stale_patterns:
         _check(re.search(pat, main_tex) is None, f"main.tex free of {label}", failures)

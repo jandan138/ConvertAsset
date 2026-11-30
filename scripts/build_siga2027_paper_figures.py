@@ -612,16 +612,35 @@ def build_fig4_barb_selflock(scratch: Path, out_dir: Path) -> Path:
              transform=ax0.transAxes, fontsize=7.9, color=C_FEM, fontweight="bold", va="bottom")
 
     _despine(ax1, keep_right=True)
-    labels = ["Classic DER\n(43 DOFs)", "Ours " r"$C^1$" "\n(110 DOFs)", "3D Tet FEM\n(7,128 DOFs)", "PhysX 5 GPU\n(17,550 DOFs)"]
-    order = [0, 3, 2, 1]
-    hoop = [rows[i]["hoop_expansion_pct"] for i in order]
-    pull = [rows[i]["pull_off_mu085_n"] for i in order]
+    li15_p = scratch / "siga_phase15_li2010" / "phase15_li2010_benchmarks.json"
+    li_barb = json.loads(li15_p.read_text(encoding="utf-8"))["barb_3olive_pinch_calibrated"]
+    labels = [
+        "Classic DER\n(43 DOFs)",
+        "Ours " r"$C^1$" "\n(110 DOFs)",
+        "Li [2010]\n(1,899 DOFs)",
+        "3D Tet FEM\n(7,128 DOFs)",
+        "PhysX 5 GPU\n(17,550 DOFs)",
+    ]
+    hoop = [
+        rows[0]["hoop_expansion_pct"],
+        rows[3]["hoop_expansion_pct"],
+        li_barb["hoop_expansion_pct"],
+        rows[2]["hoop_expansion_pct"],
+        rows[1]["hoop_expansion_pct"],
+    ]
+    pull = [
+        rows[0]["pull_off_mu085_n"],
+        rows[3]["pull_off_mu085_n"],
+        li_barb["pull_off_mu085_n"],
+        rows[2]["pull_off_mu085_n"],
+        rows[1]["pull_off_mu085_n"],
+    ]
     x = np.arange(len(labels))
     w = 0.35
-    b1 = ax1.bar(x - w / 2, hoop, w, color=[C_BASE, C_OURS, C_FEM, C_VIOLET], alpha=0.90)
+    b1 = ax1.bar(x - w / 2, hoop, w, color=[C_BASE, C_OURS, "#9333ea", C_FEM, C_VIOLET], alpha=0.90)
     ax1.set_ylabel("Peak Cuff Hoop Expansion (%)", color=C_DARK)
-    ax1.set_ylim(0, 92)
-    ax1.set_xticks(x); ax1.set_xticklabels(labels, fontsize=7.6)
+    ax1.set_ylim(0, 96)
+    ax1.set_xticks(x); ax1.set_xticklabels(labels, fontsize=6.9)
     ax1.grid(True, axis="y", alpha=0.8)
 
     ax2 = ax1.twinx()
@@ -632,14 +651,14 @@ def build_fig4_barb_selflock(scratch: Path, out_dir: Path) -> Path:
     b2 = ax2.bar(x + w / 2, pull, w, color="#f6d5b0", alpha=0.92, hatch="///", edgecolor=C_AMBER, linewidth=0.85)
     ax2.set_ylabel("Axial Pull-Off Capacity (N)", color=C_AMBER)
     ax2.tick_params(axis="y", colors=C_AMBER)
-    ax2.set_ylim(0, 4.1)
+    ax2.set_ylim(0, 5.95)
 
     for rect, v in zip(b1, hoop):
-        ax1.text(rect.get_x() + rect.get_width() / 2, v + 1.5, f"{v:.1f}%", ha="center", va="bottom", fontsize=7.1, color=C_DARK)
+        ax1.text(rect.get_x() + rect.get_width() / 2, v + 1.5, f"{v:.1f}%", ha="center", va="bottom", fontsize=6.6, color=C_DARK)
     for rect, v in zip(b2, pull):
-        ax2.text(rect.get_x() + rect.get_width() / 2, v + 0.08, f"{v:.2f} N", ha="center", va="bottom", fontsize=7.1, color=C_AMBER)
+        ax2.text(rect.get_x() + rect.get_width() / 2, v + 0.10, f"{v:.2f} N", ha="center", va="bottom", fontsize=6.6, color=C_AMBER)
 
-    ax1.set_title(r"(b) Interference Locking ($65\times$–$160\times$ Fewer DOFs)", pad=6)
+    ax1.set_title(r"(b) Interference Fit ($17\times$–$160\times$ Fewer DOFs)", pad=6)
     leg_handles = [
         patches.Patch(facecolor=C_OURS, alpha=0.90, label="Peak Hoop Expansion (%)"),
         patches.Patch(facecolor="#f6d5b0", edgecolor=C_AMBER, hatch="///", label=r"Pull-Off Capacity @ $\mu=0.85$ (N)"),

@@ -113,7 +113,7 @@ HermiteTwin-Uni: Unified $C^1$-Hermite Continuum Mechanics and Differentiable 3D
 \textbf{Section~\ref{sec:s_deriv}} presents complete closed-form proofs for our piecewise-$C^1$ spectral Brazier tensor (Theorem~1), $SO(3)$-invariant tension-field shell, frozen-Bishop-frame proxy-surface IPC pullback Jacobian, Adaptive Dyadic Curved-Trajectory Conservative CCD (Theorem~2), and implicit adjoint solver.
 \textbf{Section~\ref{sec:s_alg}} details our monolithic Newton--IPC and two-stage Real-to-Sim algorithms alongside full temporal hero filmstrips (Figure~\ref{fig:s_filmstrips}) and a zero-intersection solver audit across all rendered scenes (Table~\ref{tab:s_solver_health}).
 \textbf{Section~\ref{sec:s_abl}} reports three GPU visual and quantitative sensitivity ablations—3-olive glass barb friction phase transition (Figure~\ref{fig:s_barb_phase}), tension-field cloth collapse (Figure~\ref{fig:s_tf_visual}), and Brazier quadratic wall-thickness scaling (Figure~\ref{fig:s_brazier_visual})—followed by independent zero-tuning tube-buckling validation against our locking-free $10{,}476$-DOF 3D cylindrical shell, Tanaka and Noguchi (2006), and Nomura et al.\ (2026) load-cell silicone experiments (Section~\ref{sec:s_phase12}, Figure~\ref{fig:s_phase12_kink}, Table~\ref{tab:s_phase12_matrix}).
-\textbf{Section~\ref{sec:s_real}} provides complete 4-episode RealSense D455 overlay galleries (Figure~\ref{fig:s_phystwin_gallery}), Coltraro 120\,Hz MoCap multi-resolution ($1\times\text{--}4\times$) filmstrips and real laboratory distillation progression (Figure~\ref{fig:s_coltraro_gallery}), and complete parameter and Pareto matrices (Tables~\ref{tab:s_phystwin_params}--\ref{tab:s_coltraro_full}); \textbf{Section~\ref{sec:s_repro}} documents our real-world multi-view $C^1$-3DGS novel-view matrix (Figure~\ref{fig:s_real_3dgs}, Table~\ref{tab:s_real_3dgs}) and anonymized 38-test GPU verification archive.
+\textbf{Section~\ref{sec:s_real}} provides complete 4-episode RealSense D455 overlay galleries (Figure~\ref{fig:s_phystwin_gallery}), Coltraro 120\,Hz MoCap multi-resolution ($1\times\text{--}4\times$) filmstrips and real laboratory distillation progression (Figure~\ref{fig:s_coltraro_gallery}), and complete parameter and Pareto matrices (Tables~\ref{tab:s_phystwin_params}--\ref{tab:s_coltraro_full}); \textbf{Section~\ref{sec:s_repro}} documents our real-world multi-view $C^1$-3DGS novel-view matrix (Figure~\ref{fig:s_real_3dgs}, Table~\ref{tab:s_real_3dgs}) and anonymized 42-test GPU verification archive.
 
 % ==============================================================================
 % PAGES 1–3: Complete Analytical Derivations (Theorems 1 & 2, Eqs. S1–S18)
@@ -558,22 +558,22 @@ Across $h/R \in [0.06, 0.128]$ (standard thin-walled laboratory tubing and silic
   \label{sec:s_phase12}
   \vspace{1pt}
   \begin{center}
-    \includegraphics[width=0.67\textwidth]{figS_phase12_independent_kink.pdf}
+    \includegraphics[width=0.54\textwidth]{figS_phase12_independent_kink.pdf}
   \end{center}
   \vspace{-9pt}
-  \captionof{figure}{\textbf{Independent First-Principles 3D Cylindrical Shell Continuum Reference and Real Physical Silicone-Tube Scaling Validation (Zero Tuning).}
+  \captionof{figure}{\textbf{Independent First-Principles 3D Cylindrical Shell Continuum Reference, Li et al.\ (CGF 2010) Comparison, and Real Physical Silicone-Tube Scaling Validation (Zero Tuning).}
   \textbf{(a)--(b)}~3D shaded kink configurations at $\theta = 124^\circ$ on our canonical silicone tube ($L=0.26$\,m, $R=9.4$\,mm, $h=1.2$\,mm, $\nu=0.45$): our independent locking-free $10{,}476$-DOF 3D cylindrical thin shell (zero Brazier prior, top left) develops sharp localized dual creases ($85.0\%$ flattening, $-64.3\%$ moment drop, $276.9$\,s), while our $210$-DOF $C^1$ rod ($50\times$ fewer DOFs, $32\times$ faster, top right) quantitatively matches deep quadrupole collapse ($82.6\%$ flattening via physical inner-bore contact and $\lambda_f = \frac{2}{3}(h/R)^2$, $-67.9\%$ drop to $7.30$ vs.\ $7.22$\,mN$\cdot$m, $8.7$\,s).
-  \textbf{(c)}~Cross-sectional ovalization $\zeta(\kappa)$ vs.\ locking P1 3D Tet FEM ($5.2\%$) and rigid DER ($0\%$): our $210$-DOF rod snaps cleanly from Brazier's $\zeta^* = \frac{2}{9}$ right onto the 3D shell's $82.6\text{--}85.0\%$ plateau.
-  \textbf{(d)}~Zero-tuning wall-thickness scaling of peak bending moment proxy $F^* L$ across $h \in \{0.9, 1.2, 1.4, 1.5\}$\,mm on Nomura et al.'s (2026) VPS silicone three-point bending setup ($p=0$\,kPa, $D_s=25$\,mm): our single unified Eq.~(2) outer-wall $330$-DOF $C^1$ rod tracks Nomura's 3D hybrid-MPM within $2.0\text{--}9.5\%$ ($11.67, 21.90, 35.80$ vs.\ $11.44, 20.01, 33.40$\,mN$\cdot$m, surpassing 3D MPM toward the real $42.66$\,mN$\cdot$m load-cell peak) while capturing a clear $-54.0\%$ to $-62.3\%$ snap-through drop across every thickness.}
+  \textbf{(c)}~Cross-sectional ovalization $\zeta(\kappa)$ vs.\ locking P1 3D Tet FEM ($5.2\%$), decoupled Li et al.\ (CGF 2010) ($1.0\%$ pure bend), and rigid DER ($0\%$): our $210$-DOF rod snaps cleanly from Brazier's $\zeta^* = \frac{2}{9}$ right onto the 3D shell's $82.6\text{--}85.0\%$ plateau.
+  \textbf{(d)}~Zero-tuning wall-thickness scaling of peak bending moment proxy $F^* L$ across $h \in \{0.9, 1.2, 1.4, 1.5\}$\,mm on Nomura et al.'s (2026) VPS silicone three-point bending setup ($p=0$\,kPa, $D_s=25$\,mm): our single unified Eq.~(2) outer-wall $330$-DOF $C^1$ rod with analytical Calladine--Vlasov $n{\ge}3$ crown compliance tracks Nomura's 3D hybrid-MPM within $0.6\text{--}7.5\%$ ($11.37, 21.51, 35.13$ vs.\ $11.44, 20.01, 33.40$\,mN$\cdot$m, surpassing 3D MPM toward the real $42.66$\,mN$\cdot$m load-cell peak) while capturing a clear $-52.2\%$ to $-60.5\%$ snap-through drop across every thickness.}
   \label{fig:s_phase12_kink}
   \vspace{2pt}
-  \captionof{table}{\textbf{Complete Independent Zero-Tuning Tube-Buckling Validation Matrix (Zero Brazier Prior in All References).}
+  \captionof{table}{\textbf{Complete Independent Zero-Tuning Tube-Buckling Validation Matrix (Zero Brazier Prior in All References, Including Faithful Li et al.\ CGF 2010 Baseline).}
   All $C^1$ rod runs directly plug in published material $(E,\nu)$ and geometry $(R,h,L)$ with zero parameter fitting.}
   \label{tab:s_phase12_matrix}
   \vspace{-5pt}
   \begin{center}
     \footnotesize
-    \setlength{\tabcolsep}{3.4pt}
+    \setlength{\tabcolsep}{3.1pt}
     \rowcolors{2}{togRow}{white}
     \begin{tabular}{@{}llrrrrrr@{}}
     \toprule
@@ -582,8 +582,9 @@ Across $h/R \in [0.06, 0.128]$ (standard thin-walled laboratory tubing and silic
     \midrule
       & 3D Cylindrical Shell GT & 10,476 & 20.23\,mN$\cdot$m & (Ref, $+0.70\%$ EB) & $\kappa{=}5.50\,\mathrm{m}^{-1}$ & $-64.3\%$ & 276.9 \\
       & P1 3D Tet FEM (10,560 tets) & 9,720 & 45.56\,mN$\cdot$m & $+125.2\%$ (Locks) & None & $0.0\%$ & 225.4 \\
+      & Li et al.\ (2010) Coss.+Lap. & 1,595 & 47.69\,mN$\cdot$m & $+135.7\%$ (No 2-way) & None & $0.0\%$ & 9.6 \\
       & \textbf{Ours $C^1$ (Clamped Caps)} & \textbf{210} & \textbf{22.72\,mN$\cdot$m} & $+12.3\%$ & $\kappa{=}6.71\,\mathrm{m}^{-1}$ & \textbf{$-67.9\%$} & \textbf{8.7} \\
-    \multirow{-4}{*}{\shortstack[l]{Canonical Silicone\\($L{=}0.26$\,m, $h/R{=}0.128$,\\$E{=}1.5$\,MPa, $\nu{=}0.45$)}}
+    \multirow{-5}{*}{\shortstack[l]{Canonical Silicone\\($L{=}0.26$\,m, $h/R{=}0.128$,\\$E{=}1.5$\,MPa, $\nu{=}0.45$)}}
       & \textbf{Ours $C^1$ (Free Ends)} & \textbf{210} & \textbf{22.40\,mN$\cdot$m} & $+10.7\%$ & $\kappa{=}6.98\,\mathrm{m}^{-1}$ & \textbf{$-67.6\%$} & \textbf{10.6} \\
     \midrule
       & Published MITC4 (Riks) & Full 3D & 6,771.3\,N$\cdot$m & (Ref) & $\alpha{=}0.590$\,rad & $\approx -55.7\%$ & — \\
@@ -594,21 +595,22 @@ Across $h/R \in [0.06, 0.128]$ (standard thin-walled laboratory tubing and silic
     \midrule
       & Real Load-Cell Exp.\ ($\pm 1\sigma$) & Physical & 42.66\,mN$\cdot$m & (Ref) & $\Delta/L{=}0.219$ & $-46.2\%$ & — \\
       & Nomura 3D Hybrid-MPM & Full 3D & 33.40\,mN$\cdot$m & $-21.71\%$ & $\Delta/L{=}0.352$ & $\approx 0.0\%$ & — \\
+      & Li et al.\ (2010) Coss.+Lap. & 2,507 & 88.10\,mN$\cdot$m & $+106.5\%$ (80\% flat) & None & $0.0\%$ & 40.2 \\
       & 3D Thin Shell (3\,mm blade) & 6,240 & 21.70\,mN$\cdot$m & $-49.13\%$ & $\Delta/L{=}0.190$ & $-28.9\%$ & 67.7 \\
       & Ablation: 1D Centerline Pin & 330 & 52.15\,mN$\cdot$m & $+22.2\%$ & $\Delta/L{=}0.120$ & $-75.1\%$ & 14.7 \\
-    \multirow{-5}{*}{\shortstack[l]{Nomura et al.\ (2026)\\Real VPS Silicone 3-Pt\\($h{=}1.5$\,mm, $D_s{=}25$\,mm, 15 trials)}}
-      & \textbf{Ours $C^1$ (Eq.~2 Outer-Wall)} & \textbf{330} & \textbf{35.80\,mN$\cdot$m} & \textbf{$-16.1\%$} ($+7.2\%$ MPM) & \textbf{0.150} (0.169 Tim.) & \textbf{$-54.0\%$} & \textbf{12.0} \\
+    \multirow{-6}{*}{\shortstack[l]{Nomura et al.\ (2026)\\Real VPS Silicone 3-Pt\\($h{=}1.5$\,mm, $D_s{=}25$\,mm, 15 trials)}}
+      & \textbf{Ours $C^1$ (Eq.~2 + $n{\ge}3$)} & \textbf{330} & \textbf{35.13\,mN$\cdot$m} & \textbf{$-17.6\%$} ($+5.2\%$ MPM) & \textbf{0.160} (0.178 Tim.) & \textbf{$-52.2\%$} & \textbf{10.3} \\
     \bottomrule
     \end{tabular}
   \end{center}
   \vspace{1pt}
 }]
 
-\noindent\textbf{Locking-Free 3D Cylindrical Shell Construction.} Our independent reference (\texttt{cylindrical\_shell3d\_reference.py}) discretizes the cylindrical mid-surface into alternating-diagonal triangles ($10{,}476$ DOFs in pure bending; $6{,}240$ DOFs in 3-point indentation) with exact 2D plane-stress StVK membrane stiffness $D_m = Eh/(1-\nu^2)$ (eliminating volumetric locking at $\nu=0.45\text{--}0.495$) and curved-rest Grinspun dihedral bending $k_e = D_b|\bar{\mathbf{e}}|^2/(A_L + A_R)$ with exact signed rest angles $\bar{\theta}_e$ and a $C^2$ cubic opposite-wall contact barrier—containing \emph{zero Brazier energy terms}. Analytical gradients match FD to $7.0\times 10^{-10}$, ring ovalization matches $K_{\mathrm{oval}} = 9\pi D_b/R$ within $-1.89\%$, axial bending matches within $-2.01\%$, and small-deflection EB flexure matches within $+0.70\%$.
+\noindent\textbf{Locking-Free 3D Shell \& Faithful Li et al.\ (CGF 2010) Baseline Construction.} Our independent 3D reference (\texttt{cylindrical\_shell3d\_reference.py}) discretizes the cylindrical mid-surface into alternating-diagonal triangles ($10{,}476$ / $6{,}240$ DOFs) with exact plane-stress StVK membrane $D_m = Eh/(1-\nu^2)$ and curved-rest Grinspun dihedral bending $D_b = Eh^3/(12(1-\nu^2))$ (FD parity $7.0\times 10^{-10}$, $+0.70\%$ EB, zero Brazier prior). Our faithful two-phase implementation of Li et al.\ (CGF 2010) (\texttt{li2010\_elastic\_tube\_baseline.py}) pairs a rigid-section reference Cosserat rod ($EI_0$) with a closed triangular surface mesh deformed by frame-rotated cotangent Laplacian energy calibrated $1.000\times$ to exact ring $K_{\mathrm{oval}}$ (Phase~2 FD parity $2.00\times 10^{-10}$, rest-frame identity $\mathbf{R}_0 = \mathbf{I}_3$, signed non-inverting inner-wall contact).
 
-\newpage
-\begin{takeaway}[togSteel]{Unified Post-Buckling Collapse \& Outer-Wall 3-Point Indentation}
-Combining Calladine--Vlasov longitudinal shell stiffness $K_{\nabla\alpha}$, analytical flat-ribbon post-collapse inertia $\lambda_f = \frac{2}{3}(h/R)^2$, and physical inner-wall closure ($d_{\min} = 0.04\,D_{\mathrm{in}}$) quantitatively unifies all three zero-prior benchmarks (Table~\ref{tab:s_phase12_matrix}): on our canonical silicone tube, our $210$-DOF rod matches the $10{,}476$-DOF 3D shell's deep kink drop ($-67.9\%$ vs.\ $-64.3\%$, $7.30$ vs.\ $7.22$\,mN$\cdot$m, $32\times$ faster); on Tanaka and Noguchi (2006), it predicts $+3.04\%\text{--}5.49\%$ peak with deep $-70\%$ collapse; and on Nomura et al.\ (2026), a \emph{single} Eq.~(2) outer-wall $330$-DOF rod (FD err $9.06\times 10^{-10}$) simultaneously predicts $35.80$\,mN$\cdot$m (surpassing 3D MPM's $33.40$), $\Delta^*/L{=}0.150$ ($0.169$ with Cowper shear), and real snap-through drop ($-54.0\%$ vs.\ $-46.2\%$), matching 3D MPM across $h \in \{0.9, 1.2, 1.5\}$\,mm within $2.0\text{--}9.5\%$.
+\vspace{3pt}
+\begin{takeaway}[togSteel]{Two-Way Coupling vs.\ Li et al.\ (2010) \& Analytical $n{\ge}3$ Crown Compliance}
+Combining Calladine--Vlasov longitudinal stiffness $K_{\nabla\alpha}$, flat-ribbon inertia $\lambda_f = \frac{2}{3}(h/R)^2$, physical bore closure, and analytical higher-harmonic ($n{\ge}3$) crown indentation stiffness $K_{\mathrm{dent}}^{\ge 3} = [\sum_{n=3}^{40} C_n(b)]^{-1}$ with $K_{\mathrm{ring},n} = \frac{\pi(n^2-1)^2 D_b}{R^3}$, $K_{w,n} = \frac{\pi E R^3 h}{n^4}$, $\beta_n = (K_{\mathrm{ring},n}/(4K_{w,n}))^{1/4}$, $C_n(b) = \frac{\beta_n}{2K_{\mathrm{ring},n}}\frac{1-e^{-u_n}\cos u_n}{u_n}$ ($u_n = \frac{1}{2}\beta_n b$, $b=3$\,mm, zero tuning, FD err $9.06\times 10^{-10}$) unifies all benchmarks (Table~\ref{tab:s_phase12_matrix}). Crucially, on Nomura et al.\ (2026), Li et al.\ (2010) ($2{,}507$ DOFs) genuinely flattens its Laplacian skin by $80.1\%$ ($12.82$\,mm crush) under the blade yet climbs monotonically to $88.10$\,mN$\cdot$m ($0.0\%$ drop) because Phase~1 lacks two-way $\mathbf{I}_{\mathrm{eff}}$ softening; our $330$-DOF two-way $C^1$ rod ($7.6\times$ fewer DOFs, $3.9\times$ faster) predicts $35.13$\,mN$\cdot$m (surpassing 3D MPM's $33.40$), $\Delta^*/L{=}0.160$ ($0.178$ Timoshenko vs.\ $0.190$ 3D shell), $-52.2\%$ drop (vs.\ real $-46.2\%$), and $0.6\text{--}7.5\%$ 3D MPM scaling across $h \in \{0.9, 1.2, 1.5\}$\,mm.
 \end{takeaway}
 
 % ==============================================================================
@@ -722,41 +724,41 @@ On \texttt{A2 full\_lay\_high\_friction}, where the entire hanging cloth collaps
     \includegraphics[width=0.92\textwidth]{fig_real_3dgs_novel_view.pdf}
   \end{center}
   \vspace{-6pt}
-  \captionof{figure}{\textbf{Real-World Multi-View PhysTwin (ICCV 2025) Held-Out Novel-View (\texttt{Cam 2}) $C^1$-3DGS \& Dual 1D/2D RGB Adjoint Verification.}
-  Repeated here alongside Table~\ref{tab:s_real_3dgs} for self-contained reference: compact $130$-DOF 1D rods and $588$-DOF 2D shells drive $43.0$\,FPS held-out novel-view rendering without pinhole tearing and match central FD RGB adjoints to $0.0064\%$ / $0.0738\%$.}
+  \captionof{figure}{\textbf{Real-World Multi-View PhysTwin (ICCV 2025) Held-Out Novel-View (\texttt{Cam 2}) 4-Mode $C^1$-3DGS \& Dual 1D/2D RGB Adjoint Verification.}
+  Repeated here alongside Table~\ref{tab:s_real_3dgs} for self-contained reference: compact $130$-DOF 1D rods and $588$-DOF 2D shells drive $43.9$\,FPS held-out novel-view rendering without diagonal orientation smearing or pinhole tearing and match central FD RGB adjoints to $0.0064\%$ / $0.0738\%$.}
   \label{fig:s_real_3dgs}
   \vspace{4pt}
-  \captionof{table}{\textbf{Complete Real-World Multi-View PhysTwin (ICCV 2025) Novel-View (\texttt{Cam 2}) \& Seen-View (\texttt{Cam 0,1}) Unseen-Future $C^1$-3DGS Matrix.}
-  Appearance is trained strictly on \texttt{Cam 0+1} training frames ($t < t_{\mathrm{train}}$) and evaluated on unseen future frames ($t \ge t_{\mathrm{train}}$) driven purely by frozen $130\text{--}588$-DOF $C^1$ physics states ($424{\times}240$ on RTX~4090, excluding geometric hand-occluded pixels). Bold marks the per-row best within each metric group; \textbf{FG Aniso/EqVol} isolates fixed-volume pinhole tearing.}
+  \captionof{table}{\textbf{Complete Real-World Multi-View PhysTwin (ICCV 2025) 4-Mode Novel-View (\texttt{Cam 2}) \& Seen-View (\texttt{Cam 0,1}) Unseen-Future $C^1$-3DGS Matrix.}
+  Appearance is trained strictly on \texttt{Cam 0+1} training frames ($t < t_{\mathrm{train}}$) and evaluated on unseen future frames ($t \ge t_{\mathrm{train}}$) driven purely by frozen $130\text{--}588$-DOF $C^1$ physics states ($424{\times}240$ on RTX~4090, excluding hand-occluded pixels). \textbf{No-$\bF_k$} ablates dynamic Jacobian covariance pullback ($\bSigma_k = \bF_k(\bq_0)\bSigma_0\bF_k(\bq_0)^\top$).}
   \label{tab:s_real_3dgs}
   \vspace{-4pt}
   \begin{center}
     \footnotesize
-    \setlength{\tabcolsep}{4.2pt}
+    \setlength{\tabcolsep}{3.5pt}
     \rowcolors{2}{togRow}{white}
     \begin{tabular}{@{}lrrrrrrrrrr@{}}
     \toprule
     \rowcolor{white}
-    \textbf{Episode (DOFs / GS)} & \textbf{Aniso SSIM} & \textbf{EqVol SSIM} & \textbf{Free SSIM} & \textbf{Aniso dB} & \textbf{EqVol dB} & \textbf{Free dB} & \textbf{FG Aniso} & \textbf{FG EqVol} & \textbf{Seen dB} & \textbf{FPS} \\
+    \textbf{Episode (DOFs / GS)} & \textbf{Aniso SSIM} & \textbf{No-$\bF_k$ SSIM} & \textbf{EqVol SSIM} & \textbf{Free SSIM} & \textbf{Aniso dB} & \textbf{No-$\bF_k$ dB} & \textbf{EqVol dB} & \textbf{Free dB} & \textbf{Seen dB} & \textbf{FPS} \\
     \midrule
-    \texttt{single\_lift\_rope} (130 / 1152) & \textbf{0.8628} & 0.8515 & 0.8604 & 19.80 & \textbf{19.94} & 19.74 & \textbf{13.28} & 13.19 & 23.08 & 42.8 \\
-    \texttt{rope\_double\_hand} (130 / 1152) & \textbf{0.9049} & 0.8941 & 0.9018 & 21.36 & \textbf{21.54} & 21.35 & \textbf{13.63} & 13.31 & 24.99 & 39.9 \\
-    \texttt{double\_lift\_cloth\_1} (588 / 1024) & \textbf{0.8013} & 0.7851 & 0.7947 & 15.45 & 14.94 & \textbf{16.35} & \textbf{10.22} & 9.77 & 14.88 & 47.1 \\
-    \texttt{single\_lift\_cloth\_1} (588 / 1024) & 0.5924 & 0.5684 & \textbf{0.5934} & \textbf{13.50} & 13.04 & 13.27 & \textbf{12.57} & 11.49 & 13.35 & 42.4 \\
+    \texttt{single\_lift\_rope} (130 / 1152) & \textbf{0.8612} & 0.8588 & 0.8475 & 0.8572 & 19.76 & 19.71 & \textbf{19.77} & 19.57 & 22.95 & 42.5 \\
+    \texttt{rope\_double\_hand} (130 / 1152) & \textbf{0.9051} & 0.9030 & 0.8941 & 0.9019 & 21.36 & 21.11 & \textbf{21.54} & 21.36 & 24.99 & 42.0 \\
+    \texttt{double\_lift\_cloth\_1} (588 / 1024) & \textbf{0.8013} & 0.7842 & 0.7851 & 0.7947 & 15.45 & \textbf{16.68} & 14.94 & 16.35 & 14.88 & 44.9 \\
+    \texttt{single\_lift\_cloth\_1} (588 / 1024) & 0.5838 & 0.5678 & 0.5592 & \textbf{0.5884} & \textbf{13.34} & 13.24 & 12.87 & 13.08 & 13.44 & 46.2 \\
     \midrule
     \rowcolor{white}
-    \emph{\textbf{4-Episode Novel Mean}} & \emph{\textbf{0.7903}} & \emph{0.7748} & \emph{0.7876} & \emph{17.53} & \emph{17.37} & \emph{\textbf{17.68}} & \emph{\textbf{12.43}} & \emph{11.94} & \emph{\textbf{19.07}} & \emph{\textbf{43.0}} \\
+    \emph{\textbf{4-Episode Novel Mean}} & \emph{\textbf{0.7879}} & \emph{0.7785} & \emph{0.7715} & \emph{0.7855} & \emph{17.48} & \emph{\textbf{17.68}} & \emph{17.28} & \emph{17.59} & \emph{\textbf{19.07}} & \emph{\textbf{43.9}} \\
     \bottomrule
     \end{tabular}
   \end{center}
   \vspace{5pt}
 }]
 
-\noindent\textbf{Real-World Multi-View $C^1$-3DGS Protocol.} Across all four PhysTwin episodes (Table~\ref{tab:s_real_3dgs}), rest-frame surfel colors are initialized strictly from frame $t=0$ multi-view object colors and optimized with Adam ($160$ steps) exclusively on training views (\texttt{Cam 0+1}) and training frames ($t < t_{\mathrm{train}}$). Driven solely by our frozen $130\text{--}588$-DOF $C^1$ physics trajectories on unseen future frames ($t \ge t_{\mathrm{train}}$) from held-out \texttt{Cam 2}, deformation-gradient anisotropic $C^1$-3DGS wins in SSIM and interior foreground PSNR on all $4/4$ episodes over equal-volume isotropic splats ($0.7903$ vs.\ $0.7748$ SSIM; $12.43$ vs.\ $11.94$\,dB interior FG PSNR) and beats freely optimized isotropic splats in mean SSIM ($0.7903$ vs.\ $0.7876$) and $3/4$ PSNR cases (candidly, \texttt{Free} scores $+0.15$\,dB higher 4-episode mean ROI PSNR, $17.68$ vs.\ $17.53$\,dB, solely by blurring across \texttt{double\_lift\_cloth\_1}'s $9.8$\,mm future edge offset while showing crease gaps and lower SSIM). End-to-end calibrated EWA photometric implicit adjoint gradients match central FD to \textbf{0.0064\%} (1D rod $\mathrm{d}\mathcal{L}_{\mathrm{RGB}}/\mathrm{d}E$) and \textbf{0.0738\%} (2D shell $\mathrm{d}\mathcal{L}_{\mathrm{RGB}}/\mathrm{d}D_b$) in a single linear solve.
+\noindent\textbf{Real-World Multi-View 4-Mode $C^1$-3DGS Protocol.} Across all four PhysTwin episodes (Table~\ref{tab:s_real_3dgs}), rest-frame surfel colors are initialized strictly from frame $t=0$ multi-view object colors and optimized with identical Adam budgets ($160$ steps) exclusively on training views (\texttt{Cam 0+1}) and training frames ($t < t_{\mathrm{train}}$). Driven solely by our frozen $130\text{--}588$-DOF $C^1$ physics trajectories on unseen future frames ($t \ge t_{\mathrm{train}}$) from held-out \texttt{Cam 2}, dynamic deformation-gradient anisotropic $C^1$-3DGS wins in SSIM across all $4/4$ episodes over both \texttt{No-}$\bF_k$ static-covariance surfels ($0.7879$ vs.\ $0.7785$, up to $+0.0171$ on cloths) and equal-volume isotropic splats ($0.7879$ vs.\ $0.7715$), and outperforms freely optimized isotropic splats in mean SSIM ($0.7879$ vs.\ $0.7855$) and PSNR on $3/4$ episodes (candidly, \texttt{No-}$\bF_k$ and \texttt{Free} score $0.11\text{--}0.20$\,dB higher mean ROI PSNR by blurring across \texttt{double\_lift\_cloth\_1}'s $9.8$\,mm future edge offset while showing lower SSIM and fold smearing). Calibrated EWA photometric implicit adjoints match central FD to \textbf{0.0064\%} (1D rod) and \textbf{0.0738\%} (2D shell) in one linear solve.
 
 \newpage
-\begin{takeaway}[togSteel]{Anonymized Code Archive \& 38-Test GPU Verification Suite}
-We include a self-contained anonymized source archive (\texttt{HermiteTwin\_Uni\_\-Anonymous\_\-Verification\_Code.zip}, scrubbed of all author metadata and local paths) with our automated \textbf{38-test GPU verification suite} (\texttt{pytest -v tests/test\_hermitetwin\_uni\_*.py}). All 38 tests pass on an RTX 4090 GPU in $\approx 130$\,s, certifying: (i)~FD gradients ($<1.75\times 10^{-6}$), (ii)~Theorem~1 zero-bias Brazier limit point ($\mathrm{d}M/\mathrm{d}\kappa|_{\kappa_{\mathrm{crit}}} = 0$, $C^1$ transition at $\zeta_s = 0.56$, $SO(2)$ twist invariance), (iii)~Theorem~2 Peano bounds ($0$ violations), $|\Delta\theta| < \pi$ wrap guard, BC ramp CCD, adversarial twist tunneling prevention, and 2D affinity ($\delta_{\mathrm{2D}} \equiv 0$), (iv)~independent locking-free 3D cylindrical shell calibration ($<2.1\%$ bending, zero volumetric locking at $\nu=0.45$), scale-invariant $E=200$\,GPa convergence on Tanaka and Noguchi (2006), and Eq.~(2) deformable outer-wall contact gradients ($9.06\times 10^{-10}$), (v)~barb self-locking ($\mu{=}0.85$), $\mu{=}0$ slip-off, and Coltraro proxy contact, and (vi)~dual 1D/2D calibrated EWA $C^1$-3DGS photometric implicit adjoints ($0.0064\%$ / $0.0738\%$ FD parity).
+\begin{takeaway}[togSteel]{Anonymized Code Archive \& 42-Test GPU Verification Suite}
+We include a self-contained anonymized source archive (\texttt{HermiteTwin\_Uni\_\-Anonymous\_\-Verification\_Code.zip}, scrubbed of all author metadata and local paths) with our automated \textbf{42-test GPU verification suite} (\texttt{pytest -v tests/test\_hermitetwin\_uni\_*.py}). All 42 tests pass on an RTX 4090 GPU, certifying: (i)~FD gradients ($<1.75\times 10^{-6}$), (ii)~Theorem~1 zero-bias Brazier limit point ($\mathrm{d}M/\mathrm{d}\kappa|_{\kappa_{\mathrm{crit}}} = 0$, $C^1$ transition at $\zeta_s = 0.56$, $SO(2)$ twist invariance), (iii)~Theorem~2 Peano bounds ($0$ violations), $|\Delta\theta| < \pi$ wrap guard, BC ramp CCD, adversarial twist tunneling prevention, and 2D affinity ($\delta_{\mathrm{2D}} \equiv 0$), (iv)~independent locking-free 3D cylindrical shell calibration ($<2.1\%$ bending, zero volumetric locking at $\nu=0.45$), faithful two-phase Li et al.\ (CGF 2010) Cosserat--Laplacian baseline verification (rest-frame identity, $1.000\times$ ring calibration, FD parity $2.00\times 10^{-10}$, monotonic $0\%$ drop vs.\ our two-way snap-through), scale-invariant $E=200$\,GPa convergence, and Eq.~(2) deformable outer-wall contact with analytical $n{\ge}3$ crown compliance ($9.06\times 10^{-10}$), (v)~barb self-locking ($\mu{=}0.85$), $\mu{=}0$ slip-off, and Coltraro proxy contact, and (vi)~dual 1D/2D calibrated EWA $C^1$-3DGS photometric implicit adjoints ($0.0064\%$ / $0.0738\%$ FD parity).
 \end{takeaway}
 
 \end{document}
