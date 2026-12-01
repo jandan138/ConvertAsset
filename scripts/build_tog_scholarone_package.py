@@ -25,7 +25,7 @@ This anonymized archive contains the core `HermiteIPC` Warp CUDA + PyTorch + `ip
 library and the full 53-test automated verification suite accompanying our ACM Transactions on Graphics submission.
 
 ## Directory Layout
-- `convert_asset/hermitetwin_uni/`: Unified C1-Hermite Brazier hollow-rod solver with single-launch batched GPU
+- `hermite_ipc/`: Unified C1-Hermite Brazier hollow-rod solver with single-launch batched GPU
   Hessian assembly (`rod_brazier_warp.py`), 2D bicubic Kirchhoff-Love exact arbitrary-nu 3-regime Pipkin-Steigmann
   shell solver (`shell_kl_warp.py`), monolithic sparse Newton-IPC solver (`sparse_solver_v2.py`), Exact
   Coordinate-Trajectory Conservative CCD with closed-form discrete Fuller-Bishop holonomy Peano bounds, per-ring
@@ -37,7 +37,9 @@ library and the full 53-test automated verification suite accompanying our ACM T
   faithful two-phase Cosserat-Laplacian hollow-tube baseline (`baselines/li2010_elastic_tube_baseline.py`),
   same-backend Warp CUDA GPU DER & Grinspun C0 Discrete Shells baselines (`baselines/warp_c0_and_der_gpu.py`),
   and real-world benchmark modules (`real_benchmarks/`).
-- `tests/test_hermitetwin_uni_*.py`: 53 automated unit and integration tests covering Warp-PyTorch
+- `scripts/run_phase17_2d_shell_fairness.py`: Zero-bias Consistent Mid-Edge C0 Kirchhoff-Love shell baseline
+  (Grinspun et al. 2006 / Chen et al. 2026) and converged nonlinear Kirchhoff-Love reference harness.
+- `tests/test_hermite_ipc_*.py`: 53 automated unit and integration tests covering Warp-PyTorch
   zero-copy bridges, single-launch batched GPU rod Hessian FD parity (< 3e-8), exact arbitrary-nu three-regime
   Pipkin-Steigmann FD parity (< 1e-6 at nu=0.35), exact O(N_rings) Bishop parallel-transport contact adjoint
   (< 1e-6 FD), exact Eq. (13) -zeta + axial-slope barb FD parity (< 1e-5), Theorem 1 exact zero-bias Brazier
@@ -58,7 +60,7 @@ library and the full 53-test automated verification suite accompanying our ACM T
 Requires Python 3.12+, CUDA-capable GPU, `warp-lang >= 1.19`, `torch`, `scipy`, `ipctk >= 1.6`, `pytest`.
 
 ```bash
-pytest -v tests/test_hermitetwin_uni_*.py
+PYTHONPATH=. pytest -v tests/test_hermite_ipc_*.py
 ```
 
 Expected output: `53 passed` (real-dataset tests automatically skip cleanly if external datasets are not downloaded locally).
@@ -81,12 +83,19 @@ def _compile_tex(tex_stem: str, *, run_bibtex: bool = True) -> Path:
     return pdf_p
 
 
-def build_dual_pdfs_and_supplement(pkg_dir: Path) -> dict[str, str]:
+def build_dual_pdfs_and_supplement(pkg_dir: Path, *, submission_id: str = "") -> dict[str, str]:
     pkg_dir.mkdir(parents=True, exist_ok=True)
 
     # 1. Generate synced double-blind line-numbered ACM TOG ScholarOne review tex from main.tex
     src_tex = (PAPER_DIR / "main.tex").read_text(encoding="utf-8")
     rev_tex = src_tex.replace(r"\documentclass[acmtog,nonacm]{acmart}", r"\documentclass[acmtog,anonymous,review]{acmart}", 1)
+    rev_tex = rev_tex.replace(r"\author{HermiteIPC Research Group}", r"\author{Anonymous Author(s)}", 1)
+    if submission_id.strip():
+        rev_tex = rev_tex.replace(
+            r"\acmJournal{TOG}",
+            f"\\acmJournal{{TOG}}\n\\acmSubmissionID{{{submission_id.strip()}}}",
+            1,
+        )
     # In review mode, keep line numbers & suppress copyright footer cleanly
     (PAPER_DIR / "main_tog_review.tex").write_text(rev_tex, encoding="utf-8")
 
@@ -138,7 +147,13 @@ def _scrub_for_double_blind(txt: str) -> str:
     txt = re.sub(r"zhuzihou", "anonymous_user", txt, flags=re.IGNORECASE)
     txt = re.sub(r"embodied-eval-os", "anonymous-workspace", txt, flags=re.IGNORECASE)
     txt = re.sub(r"siga_?phase\d+[a-z0-9_]*", "benchmark_data", txt, flags=re.IGNORECASE)
-    txt = re.sub(r"siga2027", "hermitetwin_uni", txt, flags=re.IGNORECASE)
+    txt = re.sub(r"siga2027", "hermite_ipc", txt, flags=re.IGNORECASE)
+    txt = re.sub(r"convert_asset\.hermitetwin_uni", "hermite_ipc", txt)
+    txt = re.sub(r"convert_asset/hermitetwin_uni", "hermite_ipc", txt)
+    txt = re.sub(r"convert_asset\\hermitetwin_uni", "hermite_ipc", txt)
+    txt = re.sub(r"HermiteTwin[-_]Uni", "HermiteIPC", txt)
+    txt = re.sub(r"hermitetwin_uni", "hermite_ipc", txt, flags=re.IGNORECASE)
+    txt = re.sub(r"hermitetwin", "hermite_ipc", txt, flags=re.IGNORECASE)
     txt = re.sub(r"C:\\Users\\Administrator", "./workspace", txt, flags=re.IGNORECASE)
     txt = re.sub(r"I:\\cpfs", "./workspace", txt, flags=re.IGNORECASE)
     txt = re.sub(r"\.gemini\\antigravity\\brain\\[0-9a-f-]+", "local_scratch", txt, flags=re.IGNORECASE)
@@ -146,24 +161,36 @@ def _scrub_for_double_blind(txt: str) -> str:
 
 
 def build_anonymous_code_zip(pkg_dir: Path) -> Path:
-    """Package a clean anonymized source + 53-test verification zip (ZERO author names/paths/git history!)."""
+    """Package a clean anonymized source + 53-test verification zip (ZERO author names/paths/old names/git history!)."""
     zip_p = pkg_dir / "HermiteIPC_Anonymous_Verification_Code.zip"
     include_dirs = [
         REPO_ROOT / "convert_asset" / "hermitetwin_uni",
         REPO_ROOT / "convert_asset" / "deformable_v08_hermite",
+        REPO_ROOT / "convert_asset" / "deformable_parity",
+        REPO_ROOT / "convert_asset" / "deformable_v03",
+        REPO_ROOT / "convert_asset" / "deformable_v05",
+        REPO_ROOT / "convert_asset" / "distillation_v04",
         REPO_ROOT / "convert_asset" / "hose_softbody_v10",
     ]
     n_files = 0
-    banned_tokens = ["zhuzihou", "cpfs", "embodied-eval", "antigravity", "siga_phase", "siga2027", "siggraph asia", "cgf 2027", "sa2027", "C:\\Users", "2833f00c"]
+    banned_tokens = [
+        "zhuzihou", "cpfs", "embodied-eval", "antigravity", "siga_phase", "siga2027",
+        "siggraph asia", "cgf 2027", "sa2027", "C:\\Users", "2833f00c", "hermitetwin",
+    ]
     leaks: list[str] = []
     with zipfile.ZipFile(zip_p, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        zf.writestr("readme.txt", ANONYMOUS_README)
         zf.writestr("README_ANONYMOUS.md", ANONYMOUS_README)
-        zf.writestr("convert_asset/__init__.py", '"""HermiteIPC Anonymous Verification Package."""\n')
-        # Include the Phase 17 Consistent Mid-Edge C0 fairness module required by test_hermitetwin_uni_phase17
+        zf.writestr("convert_asset/__init__.py", '"""HermiteIPC Auxiliary Modules."""\n')
+        # Include the Phase 17 Consistent Mid-Edge C0 fairness module required by test_hermite_ipc_phase17
         p17_fair = REPO_ROOT / "scripts" / "run_phase17_2d_shell_fairness.py"
         if p17_fair.is_file():
             zf.writestr("scripts/__init__.py", "")
-            zf.writestr("scripts/run_phase17_2d_shell_fairness.py", _scrub_for_double_blind(p17_fair.read_text(encoding="utf-8", errors="replace")))
+            txt_p17 = _scrub_for_double_blind(p17_fair.read_text(encoding="utf-8", errors="replace"))
+            for tok in banned_tokens:
+                if tok.lower() in txt_p17.lower():
+                    leaks.append(f"scripts/run_phase17_2d_shell_fairness.py: {tok}")
+            zf.writestr("scripts/run_phase17_2d_shell_fairness.py", txt_p17)
             n_files += 1
         for root_d in include_dirs:
             if not root_d.is_dir():
@@ -172,32 +199,35 @@ def build_anonymous_code_zip(pkg_dir: Path) -> Path:
                 if "__pycache__" in fp.parts:
                     continue
                 rel = fp.relative_to(REPO_ROOT).as_posix()
+                if rel.startswith("convert_asset/hermitetwin_uni/"):
+                    rel = "hermite_ipc/" + rel[len("convert_asset/hermitetwin_uni/"):]
                 txt = _scrub_for_double_blind(fp.read_text(encoding="utf-8", errors="replace"))
                 for tok in banned_tokens:
-                    if tok.lower() in txt.lower():
+                    if tok.lower() in (rel + "\n" + txt).lower():
                         leaks.append(f"{rel}: {tok}")
                 zf.writestr(rel, txt)
                 n_files += 1
         for fp in sorted((REPO_ROOT / "tests").glob("test_hermitetwin*.py")):
-            rel = fp.relative_to(REPO_ROOT).as_posix()
+            rel = fp.relative_to(REPO_ROOT).as_posix().replace("test_hermitetwin_uni_", "test_hermite_ipc_").replace("test_hermitetwin", "test_hermite_ipc")
             txt = _scrub_for_double_blind(fp.read_text(encoding="utf-8", errors="replace"))
             for tok in banned_tokens:
-                if tok.lower() in txt.lower():
+                if tok.lower() in (rel + "\n" + txt).lower():
                     leaks.append(f"{rel}: {tok}")
             zf.writestr(rel, txt)
             n_files += 1
     if leaks:
-        raise RuntimeError(f"Double-blind anonymity leak detected in ZIP: {leaks}")
+        raise RuntimeError(f"Double-blind anonymity leak detected in ZIP: {leaks[:20]}")
     sz_kb = zip_p.stat().st_size / 1024.0
-    print(f"[Anonymous Code Zip] Packed {n_files} Python modules & tests (0 anonymity leaks verified!) -> {zip_p} ({sz_kb:.1f} KB)", flush=True)
+    print(f"[Anonymous Code Zip] Packed {n_files} Python modules & tests (0 anonymity/name leaks verified!) -> {zip_p} ({sz_kb:.1f} KB)", flush=True)
     return zip_p
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--pkg-dir", type=Path, required=True)
+    parser.add_argument("--submission-id", type=str, default="")
     args = parser.parse_args()
-    build_dual_pdfs_and_supplement(args.pkg_dir)
+    build_dual_pdfs_and_supplement(args.pkg_dir, submission_id=args.submission_id)
     build_anonymous_code_zip(args.pkg_dir)
     return 0
 

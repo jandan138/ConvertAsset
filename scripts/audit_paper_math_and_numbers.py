@@ -266,10 +266,13 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
         _check(re.search(pat, main_tex, re.I) is None, f"main.tex free of leak pattern '{pat}'", failures)
         _check(re.search(pat, supp_tex, re.I) is None, f"supplemental.tex free of leak pattern '{pat}'", failures)
 
-    print("\n=== 4. BibTeX Citation Completeness ===")
+    print("\n=== 4. BibTeX Citation Completeness & ACM TOG Desk-Reject Checks ===")
+    _check(r"\citestyle{acmauthoryear}" in main_tex, "main.tex enforces ACM TOG mandatory \\citestyle{acmauthoryear}", failures)
+    _check(r"\begin{CCSXML}" in main_tex and r"\ccsdesc[500]{Computing methodologies~Physical simulation}" in main_tex and r"\keywords{" in main_tex,
+           "main.tex contains official ACM CCS 2012 XML concepts and \\keywords", failures)
     bib_keys = set(re.findall(r"@\w+\{([^,\s]+),", bib_text))
     cited_keys: set[str] = set()
-    for grp in re.findall(r"\\cite\{([^}]+)\}", main_tex):
+    for grp in re.findall(r"\\cite(?:[tp]|yearpar|year)?\{([^}]+)\}", main_tex):
         for k in grp.split(","):
             cited_keys.add(k.strip())
     missing = sorted(cited_keys - bib_keys)
@@ -280,7 +283,7 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
         "tanaka2006brazier", "nomura2026bending", "martin2010unified", "brazier1927flexure",
         "coltraro2025cloth", "jiang2025phystwin",
     ]:
-        _check(req_key in cited_keys, f"Required citation '\\cite{{{req_key}}}' actively cited in main.tex", failures)
+        _check(req_key in cited_keys, f"Required citation '{req_key}' actively cited in main.tex", failures)
 
     # Ensure zero stray markdown backticks in LaTeX!
     _check("`" not in main_tex.replace("``", ""), "Zero stray markdown backticks in main.tex", failures)
