@@ -622,6 +622,7 @@ def run_phystwin_cloth_benchmark(
     nx: int = 6,
     ny: int = 6,
     device: str = "cuda:0",
+    fixed_params: tuple[float, float, float, float] | None = None,
 ) -> PhysTwinCaseResult:
     """Real-to-Sim SysID + Future Rollout on a real-world PhysTwin 2D Cloth 3-camera RGB-D episode.
 
@@ -866,36 +867,44 @@ def run_phystwin_cloth_benchmark(
             surf_loc[out_k] = (W_surf @ q_curr).reshape(-1, 3)
         return _zup_to_pt(_local_to_zup(pred_loc)), _zup_to_pt(_local_to_zup(surf_loc))
 
-    # Untuned stiff non-tension-field initial guess
-    init_x = np.array([math.log(0.012), math.log(1.0), math.log(0.08), math.log(0.15)], dtype=np.float64)
-    pred_init_pt, _ = _simulate_cloth(init_x, T, frame_stride=1)
-    init_tr, init_te, _ = _eval_tracking_errors(pred_init_pt, ep.object_points, ep.object_valid, ep.train_end)
-    pt_tr, pt_te, pt_ch = _eval_tracking_errors(ep.phystwin_pred, ep.object_points, ep.object_valid, ep.train_end)
+    if fixed_params is not None:
+        bend_opt, comp_opt, dmp_opt, mu_opt = (float(fixed_params[0]), float(fixed_params[1]), float(fixed_params[2]), float(fixed_params[3]))
+        init_tr, init_te = 0.0, 0.0
+        pt_tr, pt_te, pt_ch = _eval_tracking_errors(ep.phystwin_pred, ep.object_points, ep.object_valid, ep.train_end)
+        opt_x = np.array([math.log(bend_opt), math.log(comp_opt), math.log(dmp_opt), math.log(mu_opt)], dtype=np.float64)
+        pred_opt_pt, surf_opt_pt = _simulate_cloth(opt_x, T, frame_stride=1)
+        ours_tr, ours_te, ours_ch = _eval_tracking_errors(pred_opt_pt, ep.object_points, ep.object_valid, ep.train_end)
+    else:
+        # Untuned stiff non-tension-field initial guess
+        init_x = np.array([math.log(0.012), math.log(1.0), math.log(0.08), math.log(0.15)], dtype=np.float64)
+        pred_init_pt, _ = _simulate_cloth(init_x, T, frame_stride=1)
+        init_tr, init_te, _ = _eval_tracking_errors(pred_init_pt, ep.object_points, ep.object_valid, ep.train_end)
+        pt_tr, pt_te, pt_ch = _eval_tracking_errors(ep.phystwin_pred, ep.object_points, ep.object_valid, ep.train_end)
 
-    opt_stride = 2 if ep.train_end > 60 else 1
-    tr_ids = list(range(0, ep.train_end, opt_stride))
+        opt_stride = 2 if ep.train_end > 60 else 1
+        tr_ids = list(range(0, ep.train_end, opt_stride))
 
-    def _train_obj(x: np.ndarray) -> float:
-        p_pt, _ = _simulate_cloth(x, ep.train_end, frame_stride=opt_stride)
-        diff = np.linalg.norm(p_pt - ep.object_points[tr_ids], axis=-1)
-        return float(np.nanmean(diff[ep.object_valid[tr_ids]])) * 1000.0
+        def _train_obj(x: np.ndarray) -> float:
+            p_pt, _ = _simulate_cloth(x, ep.train_end, frame_stride=opt_stride)
+            diff = np.linalg.norm(p_pt - ep.object_points[tr_ids], axis=-1)
+            return float(np.nanmean(diff[ep.object_valid[tr_ids]])) * 1000.0
 
-    best_x = init_x.copy()
-    best_v = init_tr
-    for b_try in (2.5e-5, 5.0e-4):
-        for c_try in (0.004, 1.0):
-            for mu_try in (0.20, 1.40):
-                x_c = np.array([math.log(b_try), math.log(c_try), math.log(0.45), math.log(mu_try)], dtype=np.float64)
-                v_c = _train_obj(x_c)
-                if v_c < best_v:
-                    best_v = v_c
-                    best_x = x_c
+        best_x = init_x.copy()
+        best_v = init_tr
+        for b_try in (2.5e-5, 5.0e-4):
+            for c_try in (0.004, 1.0):
+                for mu_try in (0.20, 1.40):
+                    x_c = np.array([math.log(b_try), math.log(c_try), math.log(0.45), math.log(mu_try)], dtype=np.float64)
+                    v_c = _train_obj(x_c)
+                    if v_c < best_v:
+                        best_v = v_c
+                        best_x = x_c
 
-    res = minimize(_train_obj, best_x, method="Nelder-Mead", options={"maxiter": 14, "xatol": 0.08, "fatol": 0.15})
-    bend_opt, comp_opt, dmp_opt, mu_opt = _unpack_cloth(res.x)
-    opt_x = np.array([math.log(bend_opt), math.log(comp_opt), math.log(dmp_opt), math.log(mu_opt)], dtype=np.float64)
-    pred_opt_pt, surf_opt_pt = _simulate_cloth(opt_x, T, frame_stride=1)
-    ours_tr, ours_te, ours_ch = _eval_tracking_errors(pred_opt_pt, ep.object_points, ep.object_valid, ep.train_end)
+        res = minimize(_train_obj, best_x, method="Nelder-Mead", options={"maxiter": 14, "xatol": 0.08, "fatol": 0.15})
+        bend_opt, comp_opt, dmp_opt, mu_opt = _unpack_cloth(res.x)
+        opt_x = np.array([math.log(bend_opt), math.log(comp_opt), math.log(dmp_opt), math.log(mu_opt)], dtype=np.float64)
+        pred_opt_pt, surf_opt_pt = _simulate_cloth(opt_x, T, frame_stride=1)
+        ours_tr, ours_te, ours_ch = _eval_tracking_errors(pred_opt_pt, ep.object_points, ep.object_valid, ep.train_end)
 
     pt_dofs = int(ep.phystwin_pred.shape[1] * 3)
     ours_dofs = sh_mesh.n_vec_dofs * 3

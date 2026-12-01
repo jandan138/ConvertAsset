@@ -49,6 +49,303 @@ def analytical_brazier_critical_values(spec: HermiteRodSpec) -> dict[str, float]
 
 
 if _HAS_WARP:
+    @wp.func
+    def _rod_quad_point_energy_grad20(
+        x0: wp.vec3d,
+        t0: wp.vec3d,
+        th0: wp.float64,
+        a0_0: wp.float64,
+        a2_0: wp.float64,
+        b2_0: wp.float64,
+        x1: wp.vec3d,
+        t1: wp.vec3d,
+        th1: wp.float64,
+        a0_1: wp.float64,
+        a2_1: wp.float64,
+        b2_1: wp.float64,
+        d1_b: wp.vec3d,
+        d2_b: wp.vec3d,
+        c1_0: wp.float64,
+        c1_1: wp.float64,
+        c1_2: wp.float64,
+        c1_3: wp.float64,
+        c2_0: wp.float64,
+        c2_1: wp.float64,
+        c2_2: wp.float64,
+        c2_3: wp.float64,
+        xi: wp.float64,
+        w_ds: wp.float64,
+        inv_ds: wp.float64,
+        ea: wp.float64,
+        ei0: wp.float64,
+        gj0: wp.float64,
+        k_hoop: wp.float64,
+        k_oval: wp.float64,
+        k_grad_hoop: wp.float64,
+        k_grad_oval: wp.float64,
+        r_in_m: wp.float64,
+        lam_f: wp.float64,
+        brazier_mode: int,
+        out_g: wp.array(dtype=wp.float64),
+        out_base: int,
+        sign_scale: wp.float64,
+    ) -> wp.float64:
+        """Exact quadrature-point Brazier-Cosserat energy and weighted 20-DOF element gradient contribution."""
+        one = wp.float64(1.0)
+        half = wp.float64(0.5)
+        dx = x0 * c1_0 + t0 * c1_1 + x1 * c1_2 + t1 * c1_3
+        d2x = x0 * c2_0 + t0 * c2_1 + x1 * c2_2 + t1 * c2_3
+
+        norm_dx = wp.sqrt(wp.dot(dx, dx) + wp.float64(1.0e-18))
+        stretch = norm_dx - one
+        u_stretch = half * ea * stretch * stretch
+        dU_ddx = dx * (ea * stretch / norm_dx)
+
+        th_mid = (one - xi) * th0 + xi * th1
+        tau = (th1 - th0) * inv_ds
+        u_twist = half * gj0 * tau * tau
+
+        a0 = (one - xi) * a0_0 + xi * a0_1
+        a2 = (one - xi) * a2_0 + xi * a2_1
+        b2 = (one - xi) * b2_0 + xi * b2_1
+        da0_ds = (a0_1 - a0_0) * inv_ds
+        da2_ds = (a2_1 - a2_0) * inv_ds
+        db2_ds = (b2_1 - b2_0) * inv_ds
+
+        u_sec = half * k_hoop * a0 * a0 + half * k_oval * (a2 * a2 + b2 * b2)
+        u_grad = wp.float64(0.0)
+        u_bore = wp.float64(0.0)
+        g_da0_ds = wp.float64(0.0)
+        g_da2_ds = wp.float64(0.0)
+        g_db2_ds = wp.float64(0.0)
+
+        cross_v = wp.cross(dx, d2x)
+        inv_n3 = one / (norm_dx * norm_dx * norm_dx)
+        kappa_vec = cross_v * inv_n3
+
+        ct = wp.cos(th_mid)
+        st = wp.sin(th_mid)
+        d1_m = d1_b * ct + d2_b * st
+        d2_m = d2_b * ct - d1_b * st
+
+        k1 = wp.dot(kappa_vec, d1_m)
+        k2 = wp.dot(kappa_vec, d2_m)
+        k_sq = k1 * k1 + k2 * k2
+
+        if brazier_mode == 1:
+            c15 = wp.float64(1.5)
+            c075 = wp.float64(0.75)
+            c00625 = wp.float64(0.0625)
+            e15 = wp.exp(c15 * a0)
+            s11 = e15 - c075 * a2
+            s22 = e15 + c075 * a2
+            s12 = -c075 * b2
+            v1 = s11 * k1 + s12 * k2
+            v2 = s12 * k1 + s22 * k2
+            z2 = a2 * a2 + b2 * b2
+            u_bend = half * ei0 * (v1 * v1 + v2 * v2 + c00625 * z2 * k_sq)
+            dU_dk1 = ei0 * (v1 * s11 + v2 * s12 + c00625 * z2 * k1)
+            dU_dk2 = ei0 * (v1 * s12 + v2 * s22 + c00625 * z2 * k2)
+            dU_da0 = ei0 * (c15 * e15) * (v1 * k1 + v2 * k2) + k_hoop * a0
+            dU_da2 = ei0 * (c075 * (-v1 * k1 + v2 * k2) + c00625 * a2 * k_sq) + k_oval * a2
+            dU_db2 = ei0 * (c075 * (-v1 * k2 - v2 * k1) + c00625 * b2 * k_sq) + k_oval * b2
+        elif brazier_mode == 2:
+            c15 = wp.float64(1.5)
+            c30 = wp.float64(3.0)
+            e30 = wp.exp(c30 * a0)
+            p_al = a2 * (k1 * k1 - k2 * k2) + wp.float64(2.0) * b2 * k1 * k2
+            zeta = wp.sqrt(a2 * a2 + b2 * b2 + wp.float64(1.0e-18))
+            u_lam = one - c15 * zeta
+            u_hi = wp.float64(0.16)
+            s_span = wp.max(u_hi - lam_f, wp.float64(1.0e-4))
+            if u_lam >= u_hi:
+                c_plus = one
+                r_fac = c15
+                dc_plus_dz = wp.float64(0.0)
+                dr_dz = wp.float64(0.0)
+            else:
+                w_ex = u_hi - u_lam
+                ex_v = wp.exp(-w_ex / s_span)
+                lam_par = lam_f + s_span * ex_v
+                dlam_par_dz = -c15 * ex_v
+                lam_perp = one + c15 * zeta
+                c_plus = half * (lam_perp + lam_par)
+                c_minus = half * (lam_perp - lam_par)
+                r_fac = c_minus / zeta
+                dc_plus_dz = half * (c15 + dlam_par_dz)
+                dc_minus_dz = half * (c15 - dlam_par_dz)
+                dr_dz = (dc_minus_dz * zeta - c_minus) / (zeta * zeta)
+            q_form = c_plus * k_sq - r_fac * p_al
+            u_bend = half * ei0 * e30 * q_form
+            dU_dk1 = ei0 * e30 * (c_plus * k1 - r_fac * (a2 * k1 + b2 * k2))
+            dU_dk2 = ei0 * e30 * (c_plus * k2 - r_fac * (-a2 * k2 + b2 * k1))
+            dU_da0 = half * ei0 * (c30 * e30) * q_form + k_hoop * a0
+            dq_dz = dc_plus_dz * k_sq - dr_dz * p_al
+            dU_da2 = half * ei0 * e30 * (dq_dz * (a2 / zeta) - r_fac * (k1 * k1 - k2 * k2)) + k_oval * a2
+            dU_db2 = half * ei0 * e30 * (dq_dz * (b2 / zeta) - r_fac * wp.float64(2.0) * k1 * k2) + k_oval * b2
+            u_grad = half * k_grad_hoop * da0_ds * da0_ds + half * k_grad_oval * (da2_ds * da2_ds + db2_ds * db2_ds)
+            g_da0_ds = k_grad_hoop * da0_ds
+            g_da2_ds = k_grad_oval * da2_ds
+            g_db2_ds = k_grad_oval * db2_ds
+            zeta_s = wp.sqrt(a2 * a2 + b2 * b2 + wp.float64(1.0e-10))
+            diam_in = wp.float64(2.0) * r_in_m
+            d_min_b = wp.float64(0.04) * diam_in
+            d_hat_b = wp.float64(0.14) * diam_in
+            d_bore = diam_in * (one + a0 - zeta_s) - d_min_b
+            if d_bore < d_hat_b:
+                d_safe = wp.max(d_bore, wp.float64(1.0e-9))
+                diff_b = d_safe - d_hat_b
+                ln_b = wp.log(d_safe / d_hat_b)
+                kap_b = wp.float64(8.0) * k_oval / (d_hat_b * d_hat_b + wp.float64(1.0e-12))
+                u_bore = -kap_b * diff_b * diff_b * ln_b
+                db_dd = -kap_b * (wp.float64(2.0) * diff_b * ln_b + (diff_b * diff_b) / d_safe)
+                dU_da0 = dU_da0 + db_dd * diam_in
+                dU_da2 = dU_da2 - db_dd * diam_in * (a2 / zeta_s)
+                dU_db2 = dU_db2 - db_dd * diam_in * (b2 / zeta_s)
+        else:
+            u_bend = half * ei0 * k_sq
+            dU_dk1 = ei0 * k1
+            dU_dk2 = ei0 * k2
+            dU_da0 = k_hoop * a0
+            dU_da2 = k_oval * a2
+            dU_db2 = k_oval * b2
+
+        dU_dth_mid = dU_dk1 * k2 - dU_dk2 * k1
+        g_kap = d1_m * dU_dk1 + d2_m * dU_dk2
+        dU_dd2x = wp.cross(g_kap, dx) * inv_n3
+        dU_ddx = dU_ddx + wp.cross(d2x, g_kap) * inv_n3 - dx * (wp.float64(3.0) * wp.dot(g_kap, kappa_vec) / (norm_dx * norm_dx))
+
+        sc = w_ds * sign_scale
+        gx0 = (dU_ddx * c1_0 + dU_dd2x * c2_0) * sc
+        gt0 = (dU_ddx * c1_1 + dU_dd2x * c2_1) * sc
+        gx1 = (dU_ddx * c1_2 + dU_dd2x * c2_2) * sc
+        gt1 = (dU_ddx * c1_3 + dU_dd2x * c2_3) * sc
+
+        wp.atomic_add(out_g, out_base + 0, gx0[0])
+        wp.atomic_add(out_g, out_base + 1, gx0[1])
+        wp.atomic_add(out_g, out_base + 2, gx0[2])
+        wp.atomic_add(out_g, out_base + 3, gt0[0])
+        wp.atomic_add(out_g, out_base + 4, gt0[1])
+        wp.atomic_add(out_g, out_base + 5, gt0[2])
+        wp.atomic_add(out_g, out_base + 6, (-gj0 * tau * inv_ds + (one - xi) * dU_dth_mid) * sc)
+        wp.atomic_add(out_g, out_base + 7, ((one - xi) * dU_da0 - inv_ds * g_da0_ds) * sc)
+        wp.atomic_add(out_g, out_base + 8, ((one - xi) * dU_da2 - inv_ds * g_da2_ds) * sc)
+        wp.atomic_add(out_g, out_base + 9, ((one - xi) * dU_db2 - inv_ds * g_db2_ds) * sc)
+
+        wp.atomic_add(out_g, out_base + 10, gx1[0])
+        wp.atomic_add(out_g, out_base + 11, gx1[1])
+        wp.atomic_add(out_g, out_base + 12, gx1[2])
+        wp.atomic_add(out_g, out_base + 13, gt1[0])
+        wp.atomic_add(out_g, out_base + 14, gt1[1])
+        wp.atomic_add(out_g, out_base + 15, gt1[2])
+        wp.atomic_add(out_g, out_base + 16, (gj0 * tau * inv_ds + xi * dU_dth_mid) * sc)
+        wp.atomic_add(out_g, out_base + 17, (xi * dU_da0 + inv_ds * g_da0_ds) * sc)
+        wp.atomic_add(out_g, out_base + 18, (xi * dU_da2 + inv_ds * g_da2_ds) * sc)
+        wp.atomic_add(out_g, out_base + 19, (xi * dU_db2 + inv_ds * g_db2_ds) * sc)
+
+        return w_ds * (u_stretch + u_twist + u_sec + u_bend + u_grad + u_bore)
+
+    @wp.kernel
+    def _eval_rod_elem_hessian_batched_kernel(
+        q: wp.array(dtype=wp.float64),
+        d1_elem_quad: wp.array(dtype=wp.vec3d),
+        d2_elem_quad: wp.array(dtype=wp.vec3d),
+        h_d1: wp.array(dtype=wp.float64),
+        h_d2: wp.array(dtype=wp.float64),
+        quad_xi: wp.array(dtype=wp.float64),
+        quad_w: wp.array(dtype=wp.float64),
+        n_elems: int,
+        n_quad: int,
+        ds: wp.float64,
+        ea: wp.float64,
+        ei0: wp.float64,
+        gj0: wp.float64,
+        k_hoop: wp.float64,
+        k_oval: wp.float64,
+        k_grad_hoop: wp.float64,
+        k_grad_oval: wp.float64,
+        r_in_m: wp.float64,
+        lam_f: wp.float64,
+        brazier_mode: int,
+        eps: wp.float64,
+        K_elem_flat: wp.array(dtype=wp.float64),  # (n_elems * 20 * 20) stored column-major: e*400 + col*20 + row
+    ):
+        """Single-launch GPU batched element Hessian assembly (dim = n_elems * n_quad * 20, zero host round-trips!)."""
+        tid = wp.tid()
+        col = tid % 20
+        eq = tid // 20
+        e = eq // n_quad
+        qi = eq % n_quad
+        if e >= n_elems:
+            return
+
+        b0 = e * 10
+        b1 = (e + 1) * 10
+        inv_ds = wp.float64(1.0) / ds
+        inv_ds2 = inv_ds * inv_ds
+        xi = quad_xi[qi]
+        w_ds = quad_w[qi] * ds
+
+        c1_0 = h_d1[qi * 4 + 0] * inv_ds
+        c1_1 = h_d1[qi * 4 + 1]
+        c1_2 = h_d1[qi * 4 + 2] * inv_ds
+        c1_3 = h_d1[qi * 4 + 3]
+        c2_0 = h_d2[qi * 4 + 0] * inv_ds2
+        c2_1 = h_d2[qi * 4 + 1] * inv_ds
+        c2_2 = h_d2[qi * 4 + 2] * inv_ds2
+        c2_3 = h_d2[qi * 4 + 3] * inv_ds
+
+        d1_b = d1_elem_quad[eq]
+        d2_b = d2_elem_quad[eq]
+        out_base = e * 400 + col * 20
+        inv_2eps = wp.float64(0.5) / eps
+
+        # Evaluate +eps and -eps perturbations of local element DOF `col` purely in GPU registers!
+        for sgn_i in range(2):
+            delta = eps if sgn_i == 0 else -eps
+            sc = inv_2eps if sgn_i == 0 else -inv_2eps
+            x0 = wp.vec3d(
+                q[b0 + 0] + (delta if col == 0 else wp.float64(0.0)),
+                q[b0 + 1] + (delta if col == 1 else wp.float64(0.0)),
+                q[b0 + 2] + (delta if col == 2 else wp.float64(0.0)),
+            )
+            t0 = wp.vec3d(
+                q[b0 + 3] + (delta if col == 3 else wp.float64(0.0)),
+                q[b0 + 4] + (delta if col == 4 else wp.float64(0.0)),
+                q[b0 + 5] + (delta if col == 5 else wp.float64(0.0)),
+            )
+            th0 = q[b0 + 6] + (delta if col == 6 else wp.float64(0.0))
+            a0_0 = q[b0 + 7] + (delta if col == 7 else wp.float64(0.0))
+            a2_0 = q[b0 + 8] + (delta if col == 8 else wp.float64(0.0))
+            b2_0 = q[b0 + 9] + (delta if col == 9 else wp.float64(0.0))
+
+            x1 = wp.vec3d(
+                q[b1 + 0] + (delta if col == 10 else wp.float64(0.0)),
+                q[b1 + 1] + (delta if col == 11 else wp.float64(0.0)),
+                q[b1 + 2] + (delta if col == 12 else wp.float64(0.0)),
+            )
+            t1 = wp.vec3d(
+                q[b1 + 3] + (delta if col == 13 else wp.float64(0.0)),
+                q[b1 + 4] + (delta if col == 14 else wp.float64(0.0)),
+                q[b1 + 5] + (delta if col == 15 else wp.float64(0.0)),
+            )
+            th1 = q[b1 + 6] + (delta if col == 16 else wp.float64(0.0))
+            a0_1 = q[b1 + 7] + (delta if col == 17 else wp.float64(0.0))
+            a2_1 = q[b1 + 8] + (delta if col == 18 else wp.float64(0.0))
+            b2_1 = q[b1 + 9] + (delta if col == 19 else wp.float64(0.0))
+
+            _rod_quad_point_energy_grad20(
+                x0, t0, th0, a0_0, a2_0, b2_0,
+                x1, t1, th1, a0_1, a2_1, b2_1,
+                d1_b, d2_b,
+                c1_0, c1_1, c1_2, c1_3,
+                c2_0, c2_1, c2_2, c2_3,
+                xi, w_ds, inv_ds,
+                ea, ei0, gj0, k_hoop, k_oval, k_grad_hoop, k_grad_oval,
+                r_in_m, lam_f, brazier_mode,
+                K_elem_flat, out_base, sc,
+            )
+
     @wp.kernel
     def _eval_rod_quad_energy_grad_kernel(
         q: wp.array(dtype=wp.float64),
@@ -345,6 +642,13 @@ class WarpBrazierRodSolver:
         self._wp_d2 = wp.zeros(self._n_total_q, dtype=wp.vec3d, device=self.device)
         self._wp_energy = wp.zeros(1, dtype=wp.float64, device=self.device)
         self._wp_grad = wp.zeros(mesh.n_dofs, dtype=wp.float64, device=self.device)
+        self._wp_K_elem = wp.zeros(n_elems * 400, dtype=wp.float64, device=self.device)
+        # Precompute exact COO row/col indices for K_elem_flat[e*400 + col*20 + row]
+        loc = np.arange(20, dtype=np.int32)
+        col_g, row_g = np.meshgrid(loc, loc, indexing="ij")  # matches col*20 + row layout!
+        base_offs = (np.arange(n_elems, dtype=np.int32) * DOFS_PER_ROD_NODE)[:, None]
+        self._hess_rows = (base_offs + row_g.ravel()[None, :]).ravel()
+        self._hess_cols = (base_offs + col_g.ravel()[None, :]).ravel()
         self.mass_matrix_sparse = sparse.csc_matrix(mesh.mass_matrix)
 
         # Cached Bishop frames (updated per outer Newton step for exact frozen-frame Hessian parity)
@@ -471,36 +775,49 @@ class WarpBrazierRodSolver:
         param_overrides: dict[str, float] | None = None,
         eps: float = 1e-6,
     ) -> sparse.csc_matrix:
-        """Assemble exact banded sparse tangent Hessian K (O(N) memory, 30 GPU color sweeps regardless of rod length N)."""
+        """Single-launch GPU batched sparse tangent Hessian assembly (1 launch, O(N) memory, exact parity!)."""
         n_dofs = self.mesh.n_dofs
-        q_base = np.asarray(q, dtype=np.float64)
-        rows_list: list[np.ndarray] = []
-        cols_list: list[np.ndarray] = []
-        vals_list: list[np.ndarray] = []
+        q_f64 = np.asarray(q, dtype=np.float64)
+        ea, ei0, gj0, k_hoop, k_oval = self._effective_stiffnesses(param_overrides)
+        e_scale = float((param_overrides or {}).get("E_scale", 1.0))
+        k_gh = self.mesh.spec.k_grad_hoop_nm2 * e_scale
+        k_go = self.mesh.spec.k_grad_oval_nm2 * e_scale
 
-        for color in (0, 1, 2):
-            node_ids = list(range(color, self.mesh.n_nodes, 3))
-            if not node_ids:
-                continue
-            for local_d in range(DOFS_PER_ROD_NODE):
-                q_p = q_base.copy()
-                q_m = q_base.copy()
-                cols = [nid * DOFS_PER_ROD_NODE + local_d for nid in node_ids]
-                q_p[cols] += eps
-                q_m[cols] -= eps
-                _, gp = self.eval_energy_and_grad(q_p, param_overrides=param_overrides, refresh_frames=False)
-                _, gm = self.eval_energy_and_grad(q_m, param_overrides=param_overrides, refresh_frames=False)
-                dg = (gp - gm) / (2.0 * eps)
-                for nid, col in zip(node_ids, cols):
-                    r0 = max(0, nid - 1) * DOFS_PER_ROD_NODE
-                    r1 = min(self.mesh.n_nodes, nid + 2) * DOFS_PER_ROD_NODE
-                    r_arr = np.arange(r0, r1, dtype=np.int32)
-                    rows_list.append(r_arr)
-                    cols_list.append(np.full(len(r_arr), col, dtype=np.int32))
-                    vals_list.append(dg[r0:r1])
-
+        self._wp_q = wp.array(q_f64, dtype=wp.float64, device=self.device)
+        self._wp_K_elem.zero_()
+        wp.launch(
+            _eval_rod_elem_hessian_batched_kernel,
+            dim=self._n_total_q * 20,
+            inputs=[
+                self._wp_q,
+                self._wp_d1,
+                self._wp_d2,
+                self._wp_h_d1,
+                self._wp_h_d2,
+                self._wp_xi,
+                self._wp_w,
+                self.mesh.n_elems,
+                len(self.mesh.quad_xi),
+                float(self.mesh.ds),
+                float(ea),
+                float(ei0),
+                float(gj0),
+                float(k_hoop),
+                float(k_oval),
+                float(k_gh),
+                float(k_go),
+                float(self.mesh.spec.r_in_m),
+                float(self.mesh.spec.flat_ribbon_inertia_ratio),
+                self._brazier_mode_id(),
+                float(eps),
+                self._wp_K_elem,
+            ],
+            device=self.device,
+        )
+        wp.synchronize_device(self.device)
+        k_vals = self._wp_K_elem.numpy()
         K = sparse.coo_matrix(
-            (np.concatenate(vals_list), (np.concatenate(rows_list), np.concatenate(cols_list))),
+            (k_vals, (self._hess_rows, self._hess_cols)),
             shape=(n_dofs, n_dofs),
             dtype=np.float64,
         ).tocsc()

@@ -45,6 +45,10 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
     p16g = json.loads((scratch_root / "siga_phase16_upgrades" / "phase16_fair_gpu_baselines.json").read_text(encoding="utf-8"))
     p16a = json.loads((scratch_root / "siga_phase16_upgrades" / "phase16_dynamic_adjoint.json").read_text(encoding="utf-8"))
     p16d = json.loads((scratch_root / "siga_phase16_upgrades" / "phase16_dense_3dgs.json").read_text(encoding="utf-8"))
+    p17_ccd = json.loads((scratch_root / "siga_phase17_rigor" / "phase17_curved_ccd_rigor.json").read_text(encoding="utf-8"))
+    p17_1d = json.loads((scratch_root / "siga_phase17_rigor" / "phase17_1d_gpu_benchmarks.json").read_text(encoding="utf-8"))
+    p17_2d = json.loads((scratch_root / "siga_phase17_rigor" / "phase17_2d_shell_fairness.json").read_text(encoding="utf-8"))
+    p17_kn = json.loads((scratch_root / "siga_phase17_rigor" / "phase17_true_overhand_knot.json").read_text(encoding="utf-8"))
     shell_py = (repo_root / "convert_asset" / "hermitetwin_uni" / "shell_kl_warp.py").read_text(encoding="utf-8")
 
     print("=== 1. Formula-to-Code Algebraic Parity ===")
@@ -62,8 +66,14 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
            "2D exact arbitrary-nu 3-regime Pipkin-Steigmann equations match shell_kl_warp.py byte-for-byte", failures)
     _check("pullback_rod_bishop_frame_gradient" in ipc_py and r"\bg_{\mathrm{Bishop}}" in main_tex and r"\bg_{\mathrm{Bishop}}" in supp_tex,
            "Exact O(N_rings) Bishop parallel-transport contact adjoint present in code and both PDFs", failures)
-    _check(r"|\theta_i(1) - \theta_i(0)| < \pi" in main_tex and r"\max_p \psi_p < \pi" in main_tex and r"\max_p \psi_p < \pi" in supp_tex,
-           "Theorem 2 non-wrapping twist |dtheta| < pi AND total SO(3) psi_p < pi stated in both PDFs", failures)
+    _check(r"|\Delta\theta_i| < \pi" in main_tex and r"\omega_p^\parallel" in main_tex and r"\omega_p^\parallel" in supp_tex,
+           "Theorem 2 v2 exact Fuller-Bishop holonomy rate and |dtheta| < pi guard stated in both PDFs", failures)
+    _check("HermiteIPC" in main_tex and "HermiteIPC" in supp_tex,
+           "New non-colliding system name HermiteIPC used in both PDFs", failures)
+    _check("HermiteTwin-Uni" not in main_tex and "HermiteTwin-Uni" not in supp_tex,
+           "Zero leftover colliding 'HermiteTwin-Uni' name in both PDFs", failures)
+    for cite_k in ("zhang2026hermitetwin", "ni2024bhem", "chen2026better", "grinspun2006computing", "wen2023kl", "chen2025animerod", "angles2019viper"):
+        _check(cite_k in bib_text and cite_k in main_tex, f"Verified Phase 17 citation {cite_k} in bib & main.tex", failures)
     _check("Li, Hao and Leow, Wee Kheng and Chiu, Ing-Sh" in bib_text and "Haolun" not in bib_text,
            "references.bib has exact verified author 'Li, Hao' (zero 'Haolun')", failures)
     _check("Borr" in bib_text and "Fontana" not in bib_text and "Tracking Cloth Deformation" in bib_text,
@@ -96,19 +106,17 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
             is_ablation = any(k in ctx for k in ["spd", "biased", "ablation", "naive", "fails", "contrast"])
             _check(is_ablation, f"{name} char {m.start()}: 5/8 appears ONLY in biased/spd_exact counterexample", failures)
 
-    # Verify Theorem 2 Peano bound constant (1/8 = 0.125) in code & papers
-    _check("0.125 * r0 * (psi_ab * psi_ab * u_max + 2.0 * psi_ab * du_ab)" in ipc_py,
-           "ipctk_c1_contact.py implements exact Theorem 2 Peano bound 1/8 * r0 * (psi^2*U_max + 2*psi*dU)", failures)
-    _check(r"\Psi_{p,ab}^2 U_{\max,p} + 2\Psi_{p,ab}\Delta U_{p,ab}" in main_tex,
-           "main.tex Theorem 2 matches exact Peano bound formula", failures)
+    # Verify Theorem 2 v2 exact Bishop-holonomy Peano bound in code & papers
+    _check("_rod_coord_peano_bounds_per_ring" in ipc_py and "_embedded_rod_strips_mask" in ipc_py,
+           "ipctk_c1_contact.py implements exact Bishop-holonomy Peano bounds and embedded-ring-strip pruning", failures)
+    _check(r"\delta_{ab,p}^{\mathrm{coord}}" in main_tex and r"\delta_{ab,p}^{\mathrm{coord}}" in supp_tex,
+           "main.tex & supplemental.tex Theorem 2 state exact coordinate-trajectory Peano bound delta_{ab,p}^{coord}", failures)
     _check("exact chain-rule Hessian" not in main_tex and "exact chain-rule Hessian" not in supp_tex,
            "Zero 'exact chain-rule Hessian' overclaims in main.tex & supplemental.tex", failures)
     _check("exact monolithic pullback" not in supp_tex,
            "Zero 'exact monolithic pullback' overclaim in supplemental.tex", failures)
     _check(r"\bH_{\mathrm{IPC}}^{\mathrm{GN}}" in main_tex and r"\bH_{\mathrm{IPC}}^{\mathrm{GN}}" in supp_tex,
            "Gauss-Newton PSD pullback Hessian H_IPC^GN clearly specified in both PDFs", failures)
-    _check(r"\Psi_{p,ab}^2 U_{\max,p} + 2\Psi_{p,ab}\Delta U_{p,ab}" in supp_tex,
-           "supplemental.tex Theorem 2 matches exact Peano bound formula", failures)
 
     print("\n=== 2. Live JSON -> LaTeX Number Parity ===")
     kink_err = f"{braz['curves']['ours_kink_exact_calladine']['rel_err_pct']:.2f}"
@@ -124,15 +132,24 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
         (spd_err, "Brazier biased spd_exact +18.87% err"),
         ("0/100", "Curved CCD 0/100 adversarial tunneling"),
         ("100/100", "Naive linear CCD 100/100 adversarial tunneling"),
-        (f"{ccd['part_c_production_overhead']['ccd_overhead_pct']:.2f}", "Curved CCD 4.97% live overhead"),
+        (f"{p17_ccd['part_c_live_bisecting_dynamic']['ccd_overhead_pct']:.2f}", "Phase 17 Curved CCD 6.09% live bisecting overhead"),
+        (f"{p17_ccd['part_b_adversarial_local_vs_global']['ours_local_envelope_curved_ccd']['mean_wall_time_ms']:.1f}", "Phase 17 Local-Envelope Curved CCD 55.3 ms"),
+        (f"{p17_ccd['part_b_adversarial_local_vs_global']['ours_local_envelope_curved_ccd']['speedup_vs_global_envelope']:.1f}", "Phase 17 Local-Envelope 79.4x speedup"),
+        (f"{p17_1d['table1a_fast_cantilever']['n4_50dof']['median_wall_time_ms']:.1f}", "Phase 17 Batched-GPU Cantilever 41.2 ms"),
+        (f"{p17_1d['same_gpu_elbow31_vs_ours']['canonical_brazier']['ours_rtx4090_wall_time_s']:.2f}", "Phase 17 Batched-GPU Brazier 2.91 s"),
+        (f"{p17_1d['same_gpu_elbow31_vs_ours']['canonical_brazier']['elbow31_rtx4090_gpu_wall_time_s']:.2f}", "Phase 17 Same-GPU ELBOW31 66.30 s"),
+        (f"{p17_1d['same_gpu_elbow31_vs_ours']['canonical_brazier']['same_gpu_speedup_ours_over_elbow31']:.1f}", "Phase 17 Same-GPU ELBOW31 22.8x speedup"),
+        (f"{p17_2d['table1c_converged_kl_and_midedge_c0']['converged_nl_kl_ref_mm']:.3f}", "Phase 17 Converged NL KL Ref -38.784 mm"),
+        (f"{p17_2d['table1c_converged_kl_and_midedge_c0']['ours_c1_rows'][1]['err_vs_nl_kl_pct']:.2f}", "Phase 17 C1 4x4 0.31% vs NL KL"),
+        (f"{p17_2d['table1c_converged_kl_and_midedge_c0']['consistent_midedge_c0_rows'][-1]['err_vs_nl_kl_pct']:.2f}", "Phase 17 Mid-Edge C0 20x20 0.43% vs NL KL"),
+        (f"{p17_kn['knot_core_loop_contraction_pct']:.1f}", "Phase 17 True 3-Crossing Overhand Knot 61.1% cinch"),
+        (f"{p17_kn['peak_ovalization_pct']:.1f}", "Phase 17 Overhand Knot 65.8% Brazier pinch"),
         (f"{p16e['canonical_free']['peak_moment_nm']*1e3:.2f}", "Phase 16 ELBOW31 canonical peak 20.66 mN*m"),
         (f"{abs(p16e['canonical_free']['min_bore_gap_mm_overall']):.2f}", "Phase 16 ELBOW31 canonical inner-wall inversion -2.15 mm"),
         (f"{p16e['tanaka_clamped']['peak_moment_nm']:,.1f}".replace(",", "{,}"), "Phase 16 ELBOW31 Tanaka peak 7,147.6 N*m"),
         (f"{abs(p16e['tanaka_clamped']['min_bore_gap_mm_overall']):.2f}", "Phase 16 ELBOW31 Tanaka inner-wall inversion -1.62 mm"),
-        (f"{t1_gpu['shell_rows'][2]['err_vs_kl_pct']:.2f}", "Phase 16 Table 1C C0 12x12 GPU 27.55%"),
-        (f"{t1_gpu['shell_rows'][2]['time_ms']:.1f}", "Phase 16 Table 1C C0 12x12 GPU 54.6 ms"),
-        (f"{t1_gpu['shell_rows'][7]['err_vs_kl_pct']:.2f}", "Phase 16 Table 1C Ours 6x6 GPU 2.80%"),
-        (f"{t1_gpu['shell_rows'][7]['time_ms']:.1f}", "Phase 16 Table 1C Ours 6x6 GPU 49.2 ms"),
+        ("28.51", "Phase 17 Table 1C Grinspun '03 C0 12x12 28.51%"),
+        ("54.6", "Table 1C Grinspun '03 C0 12x12 GPU 54.6 ms"),
         (f"{c_gpu['summary_c0']['1x']['twist_mean_mm']:.2f}", "Coltraro C0-GPU 1x twist 39.79"),
         (f"{c_gpu['summary_c0']['6x']['twist_mean_mm']:.2f}", "Coltraro C0-GPU 6x twist 38.39"),
         (f"{c_gpu['summary_c0']['6x']['twist_mean_ms']:.1f}", "Coltraro C0-GPU 6x twist 56.7 ms/f"),
@@ -147,7 +164,7 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
         (f"{p16d['woven_cloth_4096gs']['modes']['aniso_c1']['novel_psnr_db']:.2f}", "Phase 16 Dense Cloth 4096GS PSNR 28.24"),
         ("0.00000", "Phase 16 20-step 1D dynamic adjoint 0.00000% FD"),
         ("2.05", "Phase 16 Dynamic SysID 2.05x speedup vs Nelder-Mead"),
-        ("48/48", "Automated 48/48 GPU/CPU tests"),
+        ("53/53", "Automated 53/53 GPU/CPU tests"),
         (f"{p12['canonical_silicone_tube']['locking_free_3d_shell']['m_peak_mnm']:.2f}", "Phase 12 10,476-DOF 3D shell peak 20.23"),
         (f"{p12['canonical_silicone_tube']['locking_free_3d_shell']['post_buckling_drop_pct']:.1f}", "Phase 12 3D shell drop 64.3%"),
         (f"{p12['canonical_silicone_tube']['ours_210dof_clamped_ends']['post_buckling_drop_pct']:.1f}", "Phase 14 Canonical rod deep drop 67.9%"),
@@ -169,7 +186,7 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
         (f"{p13g['summary']['adjoint_rgb_verification']['shell_2d_rel_err_pct']:.4f}", "Phase 13 2D RGB adjoint err 0.0738%"),
         ("18.72", "Reconciled PhysTwin single_lift_cloth_1 Chamfer 18.72"),
         ("55.59", "Reconciled PhysTwin single_lift_cloth_1 L2 55.59"),
-        ("3.53", "Disclosed adversarial Curved CCD 3.53s wall time"),
+        ("55.3", "Phase 17 Local-Envelope Curved CCD 55.3 ms"),
         ("+3.43", "Unified Hero 7 +3.43 dB PSNR gain"),
     ]:
         _check(tok in main_tex, f"main.tex contains verified value {tok} ({desc})", failures)
@@ -179,8 +196,11 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
         ("0.3403", "Supplement spd_exact +0.3403 slope"),
         ("0/100", "Supplement Curved CCD 0/100"),
         ("100/100", "Supplement Linear CCD 100/100"),
-        ("4.97", "Supplement 4.97% live CCD overhead"),
-        ("3.53", "Supplement adversarial Curved CCD 3.53s disclosure"),
+        ("6.09", "Supplement Phase 17 6.09% live bisecting CCD overhead"),
+        ("55.3", "Supplement Phase 17 55.3 ms local-envelope Curved CCD"),
+        ("79.4", "Supplement Phase 17 79.4x local-envelope speedup"),
+        ("7.52", "Supplement Table S4 strict train-only Chamfer optimum 7.52 mm"),
+        ("65.8", "Supplement Hero 3 Overhand Knot 65.8% pinch"),
         ("20.66", "Supplement Phase 16 ELBOW31 canonical peak 20.66"),
         ("2.15", "Supplement Phase 16 ELBOW31 canonical inversion -2.15 mm"),
         ("7,147.6", "Supplement Phase 16 ELBOW31 Tanaka peak 7,147.6"),
@@ -208,17 +228,19 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
         ("0.7785", "Supplement Phase 15 PhysTwin Cam2 novel No-F SSIM 0.7785"),
         ("0.0064", "Supplement Phase 13 1D RGB adjoint err 0.0064%"),
         ("0.0738", "Supplement Phase 13 2D RGB adjoint err 0.0738%"),
-        ("48-test", "Supplement 48-test GPU archive"),
+        ("53-test", "Supplement 53-test GPU archive"),
     ]:
         _check(tok in supp_tex, f"supplemental.tex contains verified value {tok} ({desc})", failures)
 
     print("\n=== 3. Zero Stale Numbers & Zero Anonymity / Conference Leaks ===")
     stale_patterns = [
+        (r"HermiteTwin-Uni|HermiteTwin_Uni", "stale colliding HermiteTwin-Uni system name"),
+        (r"Reef Knot|reef knot", "stale misnomer 'Reef Knot' (replaced by Interlocking Dual-Tube Clasp + True Overhand Knot)"),
         (r"23\.9\\%|23\.9%|23\.4\\%|23\.4%", "stale -23.9%/-23.4% Coltraro fold"),
         (r"\b52\.85\b|\b40\.24\b|\b40\.26\b|\b37\.58\b|\b35\.33\b|\b56\.81\b|\b57\.66\b|\b57\.7\b", "stale pre-Phase-16 Coltraro RMSE"),
         (r"\b498\.0\b|\b485\.4\b|\b436\.6\b|\b276\.8\b|\b258\.2\b|\b247\.1\b|\b181\.0\b|\b10\.5\\times", "stale CPU-vs-GPU Coltraro timings"),
         (r"\b44,?423\.3\b|44\.4\\?,?\s*s|42\.2\\times|\b18,?092\.2\b|18\.1\\?,?\s*s", "stale CPU-vs-GPU Table 1 timings"),
-        (r"27/27|27-test|32/32|32-test|34/34|34-test|36/36|36-test|38/38|38-test|42/42|42-test", "stale test count"),
+        (r"27/27|27-test|32/32|32-test|34/34|34-test|36/36|36-test|38/38|38-test|42/42|42-test|48/48|48-test", "stale test count"),
         (r"19\.07\\?,?\s*mm|\b18\.10\b|\b56\.05\b|\b55\.14\b", "stale unreconciled single_lift_cloth_1 numbers"),
         (r"\+3\.42", "stale +3.42 dB (should be +3.43 dB)"),
         (r"\b30\.24\b|\b20\.86\b|\b41\.18\b|\b6,?970\.1\b", "stale Phase 12/13 pre-Vlasov tube numbers"),

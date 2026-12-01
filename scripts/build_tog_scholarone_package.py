@@ -19,37 +19,40 @@ import zipfile
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PAPER_DIR = REPO_ROOT / "paper"
 
-ANONYMOUS_README = """# HermiteTwin-Uni — Anonymous Verification Code Package (ACM TOG Submission)
+ANONYMOUS_README = """# HermiteIPC — Anonymous Verification Code Package (ACM TOG Submission)
 
-This anonymized archive contains the core `HermiteTwin-Uni` Warp CUDA + PyTorch + `ipctk` solver
-library and the full 48-test automated verification suite accompanying our ACM Transactions on Graphics submission.
+This anonymized archive contains the core `HermiteIPC` Warp CUDA + PyTorch + `ipctk` solver
+library and the full 53-test automated verification suite accompanying our ACM Transactions on Graphics submission.
 
 ## Directory Layout
-- `convert_asset/hermitetwin_uni/`: Unified C1-Hermite Brazier hollow-rod solver (`rod_brazier_warp.py`),
-  2D bicubic Kirchhoff-Love exact arbitrary-nu 3-regime Pipkin-Steigmann shell solver (`shell_kl_warp.py`),
-  monolithic sparse Newton-IPC solver (`sparse_solver_v2.py`), Adaptive Dyadic Curved-Trajectory Conservative
-  CCD (with total SO(3) psi < pi guard) & exact O(N_rings) Bishop parallel-transport contact adjoint
-  (`ipctk_c1_contact.py`), multi-step implicit Backward-Euler dynamic adjoint (`dynamic_adjoint.py`),
+- `convert_asset/hermitetwin_uni/`: Unified C1-Hermite Brazier hollow-rod solver with single-launch batched GPU
+  Hessian assembly (`rod_brazier_warp.py`), 2D bicubic Kirchhoff-Love exact arbitrary-nu 3-regime Pipkin-Steigmann
+  shell solver (`shell_kl_warp.py`), monolithic sparse Newton-IPC solver (`sparse_solver_v2.py`), Exact
+  Coordinate-Trajectory Conservative CCD with closed-form discrete Fuller-Bishop holonomy Peano bounds, per-ring
+  local envelopes, analytical embedded-ring-strip pruning, and exact O(N_rings) Bishop parallel-transport contact
+  adjoint (`ipctk_c1_contact.py`), multi-step implicit Backward-Euler dynamic adjoint (`dynamic_adjoint.py`),
   anisotropic C1-3DGS renderer (`gsplat_c1_renderer.py`), implicit adjoint SysID (`real_to_sim_sysid.py`),
   independent locking-free 3D cylindrical thin-shell reference (`baselines/cylindrical_shell3d_reference.py`),
-  faithful ELBOW31-style p=6 nonlinear Fourier pipe baseline (`baselines/elbow31_fourier_tube_baseline.py`),
+  same-GPU faithful ELBOW31-style p=6 nonlinear Fourier pipe baseline (`baselines/elbow31_fourier_tube_baseline.py`),
   faithful two-phase Cosserat-Laplacian hollow-tube baseline (`baselines/li2010_elastic_tube_baseline.py`),
   same-backend Warp CUDA GPU DER & Grinspun C0 Discrete Shells baselines (`baselines/warp_c0_and_der_gpu.py`),
   and real-world benchmark modules (`real_benchmarks/`).
-- `tests/test_hermitetwin_uni_*.py`: 48 automated unit and integration tests covering Warp-PyTorch
-  zero-copy bridges, exact arbitrary-nu three-regime Pipkin-Steigmann FD parity (< 1e-6 at nu=0.35),
-  exact O(N_rings) Bishop parallel-transport contact adjoint (< 1e-6 FD), Theorem 1 exact zero-bias Brazier
+- `tests/test_hermitetwin_uni_*.py`: 53 automated unit and integration tests covering Warp-PyTorch
+  zero-copy bridges, single-launch batched GPU rod Hessian FD parity (< 3e-8), exact arbitrary-nu three-regime
+  Pipkin-Steigmann FD parity (< 1e-6 at nu=0.35), exact O(N_rings) Bishop parallel-transport contact adjoint
+  (< 1e-6 FD), exact Eq. (13) -zeta + axial-slope barb FD parity (< 1e-5), Theorem 1 exact zero-bias Brazier
   limit point (dM/dk = 0, C1 transition at zeta_s = 0.56, analytical flat-ribbon floor lam_f = (2/3)*(h/R)^2,
   Calladine-Vlasov shell gradient stiffness, analytical n >= 3 crown-denting compliance) and exact SO(2)
-  material-twist invariance, Theorem 2 Peano curved-trajectory CCD bounds (0 violations), |dtheta| < pi and
-  max_p psi_p < pi wrap rejection, BC ramp certification, and adversarial curved-arc tunneling prevention,
-  locking-free 3D cylindrical shell calibration, ELBOW31-style Fourier pipe baseline parity & inner-wall
-  inversion check, Li et al. (CGF 2010) Cosserat-Laplacian baseline parity, native Warp CUDA GPU DER and
-  Grinspun C0 Discrete Shells FD parity (< 1e-7), scale-invariant E = 200 GPa zero-tuning validation on
-  Tanaka & Noguchi (2006), Eq. (2) deformable outer-wall indenter contact gradients (< 1e-6 FD), 3-olive barb
-  self-locking & mu=0 falsification, 1D-1D & 1D-2D zero-penetration IPC, multi-step dynamic Backward-Euler
-  BPTT adjoints (20-step 1D & 15-step 2D), anisotropic 3DGS autograd, dual 1D/2D calibrated EWA 3DGS
-  photometric implicit adjoints (< 0.5% FD), and Coltraro proxy contact.
+  material-twist invariance, Theorem 2 exact Bishop-holonomy W(q(tau)) Peano bounds (0 violations), per-ring
+  local-envelope + embedded-ring-strip Curved CCD, |dtheta| < pi wrap rejection, BC ramp certification, and
+  adversarial curved-arc tunneling prevention, locking-free 3D cylindrical shell calibration, same-GPU ELBOW31-style
+  Fourier pipe baseline parity & inner-wall inversion check, Li et al. (CGF 2010) Cosserat-Laplacian baseline
+  parity, zero-bias Consistent Mid-Edge C0 Kirchhoff-Love shell FD (< 1e-7) & pure-twist patch reproduction,
+  native Warp CUDA GPU DER and Grinspun C0 Discrete Shells FD parity (< 1e-7), scale-invariant E = 200 GPa
+  zero-tuning validation on Tanaka & Noguchi (2006), Eq. (2) deformable outer-wall indenter contact gradients
+  (< 1e-6 FD), 3-olive barb self-locking & mu=0 falsification, 1D-1D & 1D-2D zero-penetration IPC, multi-step
+  dynamic Backward-Euler BPTT adjoints (20-step 1D & 15-step 2D), anisotropic 3DGS autograd, dual 1D/2D calibrated
+  EWA 3DGS photometric implicit adjoints (< 0.5% FD), and Coltraro proxy contact.
 
 ## Environment & Reproduction
 Requires Python 3.12+, CUDA-capable GPU, `warp-lang >= 1.19`, `torch`, `scipy`, `ipctk >= 1.6`, `pytest`.
@@ -58,7 +61,7 @@ Requires Python 3.12+, CUDA-capable GPU, `warp-lang >= 1.19`, `torch`, `scipy`, 
 pytest -v tests/test_hermitetwin_uni_*.py
 ```
 
-Expected output: `48 passed` (real-dataset tests automatically skip cleanly if external datasets are not downloaded locally).
+Expected output: `53 passed` (real-dataset tests automatically skip cleanly if external datasets are not downloaded locally).
 """
 
 
@@ -95,9 +98,9 @@ def build_dual_pdfs_and_supplement(pkg_dir: Path) -> dict[str, str]:
     p_sup = _compile_tex("supplemental", run_bibtex=False)
 
     # Copy all 3 PDFs into the unified ScholarOne submission folder
-    out_rev = pkg_dir / "HermiteTwin_Uni_ACM_TOG_Review_DoubleBlind.pdf"
-    out_pre = pkg_dir / "HermiteTwin_Uni_ACM_TOG_CleanPreview.pdf"
-    out_sup = pkg_dir / "HermiteTwin_Uni_ACM_TOG_Technical_Supplemental.pdf"
+    out_rev = pkg_dir / "HermiteIPC_ACM_TOG_Review_DoubleBlind.pdf"
+    out_pre = pkg_dir / "HermiteIPC_ACM_TOG_CleanPreview.pdf"
+    out_sup = pkg_dir / "HermiteIPC_ACM_TOG_Technical_Supplemental.pdf"
     shutil.copy2(p_rev, out_rev)
     shutil.copy2(p_main, out_pre)
     shutil.copy2(p_sup, out_sup)
@@ -143,8 +146,8 @@ def _scrub_for_double_blind(txt: str) -> str:
 
 
 def build_anonymous_code_zip(pkg_dir: Path) -> Path:
-    """Package a clean anonymized source + 34-test verification zip (ZERO author names/paths/git history!)."""
-    zip_p = pkg_dir / "HermiteTwin_Uni_Anonymous_Verification_Code.zip"
+    """Package a clean anonymized source + 53-test verification zip (ZERO author names/paths/git history!)."""
+    zip_p = pkg_dir / "HermiteIPC_Anonymous_Verification_Code.zip"
     include_dirs = [
         REPO_ROOT / "convert_asset" / "hermitetwin_uni",
         REPO_ROOT / "convert_asset" / "deformable_v08_hermite",
@@ -155,7 +158,13 @@ def build_anonymous_code_zip(pkg_dir: Path) -> Path:
     leaks: list[str] = []
     with zipfile.ZipFile(zip_p, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
         zf.writestr("README_ANONYMOUS.md", ANONYMOUS_README)
-        zf.writestr("convert_asset/__init__.py", '"""HermiteTwin-Uni Anonymous Verification Package."""\n')
+        zf.writestr("convert_asset/__init__.py", '"""HermiteIPC Anonymous Verification Package."""\n')
+        # Include the Phase 17 Consistent Mid-Edge C0 fairness module required by test_hermitetwin_uni_phase17
+        p17_fair = REPO_ROOT / "scripts" / "run_phase17_2d_shell_fairness.py"
+        if p17_fair.is_file():
+            zf.writestr("scripts/__init__.py", "")
+            zf.writestr("scripts/run_phase17_2d_shell_fairness.py", _scrub_for_double_blind(p17_fair.read_text(encoding="utf-8", errors="replace")))
+            n_files += 1
         for root_d in include_dirs:
             if not root_d.is_dir():
                 continue

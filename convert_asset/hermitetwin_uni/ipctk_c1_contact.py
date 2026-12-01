@@ -478,6 +478,275 @@ class CurvedCCDCertificate:
     max_depth: int
     max_chord_delta_m: float
     wall_time_ms: float
+    trajectory_mode: str = "bishop_coordinate"
+    n_narrow_phase_queries: int = 0
+
+
+def _rod_coord_peano_bounds_per_ring(
+    spec: RodProxySpec,
+    q0: np.ndarray,
+    q1: np.ndarray,
+    tau_a: float,
+    tau_b: float,
+) -> tuple[np.ndarray, bool, float]:
+    """Exact closed-form Theorem 2 per-ring Peano bound for coordinate-reconstructed Bishop trajectory W(q(tau)).
+
+    Certifies the exact solver trajectory v_{pq}(tau) = x_p(tau) + R_p^Bishop(q(tau)) R_z(theta_p(tau)) u_{pq}(tau)
+    along linear generalized-coordinate interpolation q(tau) = (1-tau)*q0 + tau*q1 over [tau_a, tau_b].
+
+    Returns:
+        delta_ring: (n_rings,) exact upper bound max_{tau in [a,b], phi} ||v_{p,phi}(tau) - L_{ab}(tau)||_2
+        valid: False if any non-cusp / non-reference-switch precondition is violated on [tau_a, tau_b]
+        max_angle_indicator: max(phi_bar, max_step_rot) used to compute conservative step cap when valid=False.
+    """
+    mesh = spec.mesh
+    qa0 = np.asarray(q0, dtype=np.float64).reshape(mesh.n_nodes, DOFS_PER_ROD_NODE)
+    qa1 = np.asarray(q1, dtype=np.float64).reshape(mesh.n_nodes, DOFS_PER_ROD_NODE)
+    assert spec.xis_ring is not None
+    ds = mesh.ds
+    inv_ds = 1.0 / ds
+    _, hd1_ring, _ = hermite_1d_basis(spec.xis_ring)
+    _, hd1_end, _ = hermite_1d_basis(np.array([1.0]))
+    n_per = spec.samples_per_elem
+    n_rings = mesh.n_elems * n_per + 1
+    r0 = float(mesh.spec.r_out_m if spec.radius_mode == "outer" else mesh.spec.r_in_m)
+
+    h = abs(float(tau_b) - float(tau_a))
+    if h <= 0.0:
+        return np.zeros(n_rings, dtype=np.float64), True, 0.0
+
+    d0 = np.zeros((n_rings, 3), dtype=np.float64)
+    d1 = np.zeros((n_rings, 3), dtype=np.float64)
+    a0 = np.zeros((n_rings, 3), dtype=np.float64)
+    a1 = np.zeros((n_rings, 3), dtype=np.float64)
+    dth = np.zeros(n_rings, dtype=np.float64)
+
+    idx = 0
+    for e in range(mesh.n_elems):
+        sub_count = n_per + (1 if e == mesh.n_elems - 1 else 0)
+        p0_0, t0_0, p1_0, t1_0 = qa0[e, 0:3], qa0[e, 3:6], qa0[e + 1, 0:3], qa0[e + 1, 3:6]
+        p0_1, t0_1, p1_1, t1_1 = qa1[e, 0:3], qa1[e, 3:6], qa1[e + 1, 0:3], qa1[e + 1, 3:6]
+        for k in range(sub_count):
+            xi = float(spec.xis_ring[k]) if k < n_per else 1.0
+            hd1 = hd1_ring[k] if k < n_per else hd1_end[0]
+            w0, w1 = 1.0 - xi, xi
+            c0, c1, c2, c3 = float(hd1[0] * inv_ds), float(hd1[1]), float(hd1[2] * inv_ds), float(hd1[3])
+            d0[idx] = c0 * p0_0 + c1 * t0_0 + c2 * p1_0 + c3 * t1_0
+            d1[idx] = c0 * p0_1 + c1 * t0_1 + c2 * p1_1 + c3 * t1_1
+            a0[idx] = w0 * qa0[e, 7:10] + w1 * qa0[e + 1, 7:10]
+            a1[idx] = w0 * qa1[e, 7:10] + w1 * qa1[e + 1, 7:10]
+            dth[idx] = w0 * (qa1[e, 6] - qa0[e, 6]) + w1 * (qa1[e + 1, 6] - qa0[e + 1, 6])
+            idx += 1
+
+    da = (1.0 - tau_a) * d0 + tau_a * d1
+    db = (1.0 - tau_b) * d0 + tau_b * d1
+    v = d1 - d0
+    v2 = np.sum(v * v, axis=1)
+    # Exact convex-quadratic minimum of ||d_k(t)||_2 on [tau_a, tau_b]
+    t_star = np.where(
+        v2 > 1e-24,
+        np.clip(tau_a - np.sum(da * v, axis=1) / np.maximum(v2, 1e-24), tau_a, tau_b),
+        tau_a,
+    )
+    d_star = (1.0 - t_star[:, None]) * d0 + t_star[:, None] * d1
+    m_k = np.linalg.norm(d_star, axis=1)
+    if float(np.min(m_k)) < 1e-6:
+        return np.full(n_rings, np.inf, dtype=np.float64), False, math.pi
+
+    C_k = np.linalg.norm(np.cross(da, v), axis=1)
+    D_k = np.maximum(np.abs(np.sum(da * v, axis=1)), np.abs(np.sum(db * v, axis=1)))
+    Omega = C_k / (m_k * m_k)
+    Accel = (2.0 * C_k * D_k) / (m_k**4)
+
+    t_a = da / np.maximum(np.linalg.norm(da, axis=1, keepdims=True), 1e-12)
+    t_b = db / np.maximum(np.linalg.norm(db, axis=1, keepdims=True), 1e-12)
+
+    # Ring-0 reference vector continuity guard matching _compute_rod_ring_frames
+    def _pick_ref(t_vec: np.ndarray) -> tuple[np.ndarray, int]:
+        r_c = mesh.ref_d1_0
+        if abs(float(np.dot(r_c, t_vec))) <= 0.90:
+            return r_c, 0
+        r_c = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+        if abs(float(np.dot(r_c, t_vec))) <= 0.90:
+            return r_c, 1
+        return np.array([1.0, 0.0, 0.0], dtype=np.float64), 2
+
+    ref_a, branch_a = _pick_ref(t_a[0])
+    ref_b, branch_b = _pick_ref(t_b[0])
+    if branch_a != branch_b:
+        return np.full(n_rings, np.inf, dtype=np.float64), False, math.pi
+
+    # Ensure no branch switch occurs anywhere on [tau_a, tau_b]
+    c0_max = min(1.0, 0.5 * (abs(float(np.dot(ref_a, t_a[0]))) + abs(float(np.dot(ref_a, t_b[0])))) + 0.5 * h * float(Omega[0]))
+    if c0_max >= 0.899:
+        return np.full(n_rings, np.inf, dtype=np.float64), False, math.pi
+    if branch_a >= 1:
+        # Also guarantee prior branch remained > 0.901 throughout [tau_a, tau_b]
+        prior_refs = [mesh.ref_d1_0] if branch_a == 1 else [mesh.ref_d1_0, np.array([0.0, 1.0, 0.0], dtype=np.float64)]
+        for pr in prior_refs:
+            p_min = 0.5 * (abs(float(np.dot(pr, t_a[0]))) + abs(float(np.dot(pr, t_b[0])))) - 0.5 * h * float(Omega[0])
+            if p_min <= 0.901:
+                return np.full(n_rings, np.inf, dtype=np.float64), False, math.pi
+
+    s0_min = math.sqrt(max(1.0 - c0_max * c0_max, 1e-12))
+    w_par = np.zeros(n_rings, dtype=np.float64)
+    a_par = np.zeros(n_rings, dtype=np.float64)
+    w_par[0] = (c0_max / s0_min) * float(Omega[0])
+    a_par[0] = ((1.0 + c0_max * c0_max) / (s0_min * s0_min)) * float(Omega[0] ** 2) + (c0_max / s0_min) * float(Accel[0])
+
+    # Exact hop-by-hop discrete Fuller-Bishop holonomy velocity & acceleration bounds
+    if n_rings > 1:
+        phi_a = np.arccos(np.clip(np.sum(t_a[:-1] * t_a[1:], axis=1), -1.0, 1.0))
+        phi_b = np.arccos(np.clip(np.sum(t_b[:-1] * t_b[1:], axis=1), -1.0, 1.0))
+        phi_bar = 0.5 * (phi_a + phi_b) + 0.5 * h * (Omega[:-1] + Omega[1:])
+        max_phi = float(np.max(phi_bar))
+        if max_phi >= math.pi - 1.0e-2:
+            return np.full(n_rings, np.inf, dtype=np.float64), False, max_phi
+        half_phi = 0.5 * phi_bar
+        T_k = np.tan(half_phi)
+        sec_k = 1.0 / np.cos(half_phi)
+        sum_om = Omega[:-1] + Omega[1:]
+        dw_hop = T_k * sum_om
+        da_hop = T_k * ((Accel[:-1] + Accel[1:]) + sec_k * Omega[:-1] * Omega[1:] + T_k * sec_k * (sum_om * sum_om))
+        w_par[1:] = w_par[0] + np.cumsum(dw_hop)
+        a_par[1:] = a_par[0] + np.cumsum(da_hop)
+    else:
+        max_phi = 0.0
+
+    # Total spatial angular velocity & acceleration bounds of R_p^tot(tau) = R_p^Bishop(q(tau)) R_z(theta_p(tau))
+    w_twist = w_par + np.abs(dth)
+    w_tot = np.hypot(Omega, w_twist)
+    a_tot = np.hypot(Accel + w_twist * Omega, a_par)
+
+    # Exact cross-section radial vector norm & rate bounds (||u_pq|| <= r0 * (|1+a0| + hypot(a2, b2)))
+    aa = (1.0 - tau_a) * a0 + tau_a * a1
+    ab = (1.0 - tau_b) * a0 + tau_b * a1
+    u_a = np.abs(1.0 + aa[:, 0]) + np.hypot(aa[:, 1], aa[:, 2])
+    u_b = np.abs(1.0 + ab[:, 0]) + np.hypot(ab[:, 1], ab[:, 2])
+    u_max = np.maximum(u_a, u_b)
+    da_mode = a1 - a0
+    du_rate = np.abs(da_mode[:, 0]) + np.hypot(da_mode[:, 1], da_mode[:, 2])
+
+    delta_ring = 0.125 * (h * h) * r0 * ((w_tot * w_tot + a_tot) * u_max + 2.0 * w_tot * du_rate)
+    return delta_ring, True, max_phi
+
+
+def _broadphase_aabb_pairs_vf(
+    v_lo: np.ndarray,
+    v_hi: np.ndarray,
+    f_lo: np.ndarray,
+    f_hi: np.ndarray,
+    faces: np.ndarray,
+    v_active: np.ndarray,
+    f_active: np.ndarray,
+) -> list[tuple[int, int]]:
+    """Exact non-adjacent vertex-face pairs with overlapping locally-inflated swept AABBs (at least one primitive active)."""
+    n_v = len(v_lo)
+    n_f = len(f_lo)
+    if n_v == 0 or n_f == 0:
+        return []
+    pairs: list[tuple[int, int]] = []
+    if n_v * n_f <= 400_000:
+        ov = (
+            (v_lo[:, None, 0] <= f_hi[None, :, 0]) & (v_hi[:, None, 0] >= f_lo[None, :, 0]) &
+            (v_lo[:, None, 1] <= f_hi[None, :, 1]) & (v_hi[:, None, 1] >= f_lo[None, :, 1]) &
+            (v_lo[:, None, 2] <= f_hi[None, :, 2]) & (v_hi[:, None, 2] >= f_lo[None, :, 2])
+        )
+        # Skip pairs where both primitives are completely motionless with zero curvature envelope
+        ov &= (v_active[:, None] | f_active[None, :])
+        vi, fi = np.nonzero(ov)
+        if len(vi) == 0:
+            return []
+        f0 = faces[fi, 0]
+        f1 = faces[fi, 1]
+        f2 = faces[fi, 2]
+        non_adj = (vi != f0) & (vi != f1) & (vi != f2)
+        vi = vi[non_adj]
+        fi = fi[non_adj]
+        return list(zip(vi.tolist(), fi.tolist()))
+
+    # Axis-sorted sweep along highest-variance axis for larger meshes
+    axis = int(np.argmax(np.var(f_lo, axis=0)))
+    order = np.argsort(f_lo[:, axis])
+    f_lo_s = f_lo[order]
+    f_hi_s = f_hi[order]
+    f_act_s = f_active[order]
+    f_lo_ax = f_lo_s[:, axis]
+    for v in range(n_v):
+        hi_idx = int(np.searchsorted(f_lo_ax, v_hi[v, axis], side="right"))
+        if hi_idx == 0:
+            continue
+        sub_mask = (
+            (f_hi_s[:hi_idx, axis] >= v_lo[v, axis]) &
+            (f_lo_s[:hi_idx, (axis + 1) % 3] <= v_hi[v, (axis + 1) % 3]) &
+            (f_hi_s[:hi_idx, (axis + 1) % 3] >= v_lo[v, (axis + 1) % 3]) &
+            (f_lo_s[:hi_idx, (axis + 2) % 3] <= v_hi[v, (axis + 2) % 3]) &
+            (f_hi_s[:hi_idx, (axis + 2) % 3] >= v_lo[v, (axis + 2) % 3])
+        )
+        if not v_active[v]:
+            sub_mask &= f_act_s[:hi_idx]
+        hits = order[np.nonzero(sub_mask)[0]]
+        for f in hits.tolist():
+            if v != faces[f, 0] and v != faces[f, 1] and v != faces[f, 2]:
+                pairs.append((v, f))
+    return pairs
+
+
+def _broadphase_aabb_pairs_ee(
+    e_lo: np.ndarray,
+    e_hi: np.ndarray,
+    edges: np.ndarray,
+    e_active: np.ndarray,
+) -> list[tuple[int, int]]:
+    """Exact non-adjacent edge-edge pairs (e0 < e1) with overlapping locally-inflated swept AABBs."""
+    n_e = len(e_lo)
+    if n_e < 2:
+        return []
+    if n_e * n_e <= 500_000:
+        ov = (
+            (e_lo[:, None, 0] <= e_hi[None, :, 0]) & (e_hi[:, None, 0] >= e_lo[None, :, 0]) &
+            (e_lo[:, None, 1] <= e_hi[None, :, 1]) & (e_hi[:, None, 1] >= e_lo[None, :, 1]) &
+            (e_lo[:, None, 2] <= e_hi[None, :, 2]) & (e_hi[:, None, 2] >= e_lo[None, :, 2])
+        )
+        ov &= (e_active[:, None] | e_active[None, :])
+        e0, e1 = np.nonzero(np.triu(ov, k=1))
+        if len(e0) == 0:
+            return []
+        a0, a1 = edges[e0, 0], edges[e0, 1]
+        b0, b1 = edges[e1, 0], edges[e1, 1]
+        non_adj = (a0 != b0) & (a0 != b1) & (a1 != b0) & (a1 != b1)
+        e0 = e0[non_adj]
+        e1 = e1[non_adj]
+        return list(zip(e0.tolist(), e1.tolist()))
+
+    axis = int(np.argmax(np.var(e_lo, axis=0)))
+    order = np.argsort(e_lo[:, axis])
+    e_lo_s = e_lo[order]
+    e_hi_s = e_hi[order]
+    e_act_s = e_active[order]
+    e_lo_ax = e_lo_s[:, axis]
+    pairs: list[tuple[int, int]] = []
+    for pos in range(n_e - 1):
+        i = int(order[pos])
+        hi_idx = int(np.searchsorted(e_lo_ax, e_hi_s[pos, axis], side="right"))
+        if hi_idx <= pos + 1:
+            continue
+        sl = slice(pos + 1, hi_idx)
+        sub_mask = (
+            (e_lo_s[sl, (axis + 1) % 3] <= e_hi_s[pos, (axis + 1) % 3]) &
+            (e_hi_s[sl, (axis + 1) % 3] >= e_lo_s[pos, (axis + 1) % 3]) &
+            (e_lo_s[sl, (axis + 2) % 3] <= e_hi_s[pos, (axis + 2) % 3]) &
+            (e_hi_s[sl, (axis + 2) % 3] >= e_lo_s[pos, (axis + 2) % 3])
+        )
+        if not e_act_s[pos]:
+            sub_mask &= e_act_s[sl]
+        hits = order[pos + 1 + np.nonzero(sub_mask)[0]]
+        a0, a1 = int(edges[i, 0]), int(edges[i, 1])
+        for j in hits.tolist():
+            b0, b1 = int(edges[j, 0]), int(edges[j, 1])
+            if a0 != b0 and a0 != b1 and a1 != b0 and a1 != b1:
+                pairs.append((i, j) if i < j else (j, i))
+    return pairs
 
 
 def _rod_ring_frames_and_params(
@@ -676,6 +945,28 @@ class IPCTKC1ContactSystem:
 
         self.barrier_pot = ipctk.BarrierPotential(self.d_hat_eff_m, self.barrier_stiffness)
         self.friction_pot = ipctk.FrictionPotential(self.eps_v)
+        # Conservative Additive CCD (Li et al., ACM TOG 2021) from official ipctk 1.6.1:
+        # strictly conservative lower bound on TOI with exact per-pair min_distance and zero box-subdivision stalls.
+        self._ticcd = ipctk.AdditiveCCD(max_iterations=1000)
+
+        # Precompute per-vertex (body_id, ring_id) tags for exact embedded-ring-strip pruning on 1D rods
+        self._v_body = np.full(self.n_total_verts, -1, dtype=np.int32)
+        self._v_ring = np.full(self.n_total_verts, -1, dtype=np.int32)
+        b_id = 0
+        for rs in self.rod_specs:
+            n_rings = rs.mesh.n_elems * rs.samples_per_elem + 1
+            sl = slice(rs.vert_offset, rs.vert_offset + rs.n_verts)
+            self._v_body[sl] = b_id
+            self._v_ring[sl] = np.repeat(np.arange(n_rings, dtype=np.int32), rs.n_phi)
+            b_id += 1
+        for ss in self.shell_specs:
+            sl = slice(ss.vert_offset, ss.vert_offset + ss.n_verts)
+            self._v_body[sl] = b_id
+            b_id += 1
+        for rg in self.rigid_specs:
+            sl = slice(rg.vert_offset, rg.vert_offset + len(rg.rest_V))
+            self._v_body[sl] = b_id
+            b_id += 1
 
         # Cached rod Bishop frames (refreshed per outer Newton iteration)
         self._rod_frames: list[tuple[np.ndarray, np.ndarray]] = []
@@ -880,6 +1171,82 @@ class IPCTKC1ContactSystem:
             parts.append(om * vr0 + t * vr1)
         return np.vstack(parts) if parts else np.zeros((0, 3), dtype=np.float64)
 
+    def eval_coordinate_vertices(
+        self,
+        q0: np.ndarray,
+        q1: np.ndarray,
+        tau: float,
+        *,
+        rigid_V0: Sequence[np.ndarray] | None = None,
+        rigid_V1: Sequence[np.ndarray] | None = None,
+    ) -> np.ndarray:
+        """Evaluate exact solver proxy vertices W(q(tau)) along q(tau) = (1-tau)*q0 + tau*q1 with refreshed Bishop frames."""
+        t = float(tau)
+        om = 1.0 - t
+        qt = om * np.asarray(q0, dtype=np.float64) + t * np.asarray(q1, dtype=np.float64)
+        parts: list[np.ndarray] = []
+        for rs in self.rod_specs:
+            qr = qt[rs.dof_offset : rs.dof_offset + rs.mesh.n_dofs]
+            vr, _ = eval_rod_proxy_vertices_and_jacobian(rs, qr, compute_jacobian=False)
+            parts.append(vr)
+        for ss in self.shell_specs:
+            assert ss.W_scalar is not None
+            qs = qt[ss.dof_offset : ss.dof_offset + 3 * ss.mesh.n_vec_dofs].reshape(ss.mesh.n_vec_dofs, 3)
+            parts.append(ss.W_scalar @ qs)
+        for idx, rg in enumerate(self.rigid_specs):
+            v0 = rg.rest_V if rigid_V0 is None else np.asarray(rigid_V0[idx], dtype=np.float64)
+            v1 = rg.rest_V if rigid_V1 is None else np.asarray(rigid_V1[idx], dtype=np.float64)
+            parts.append(om * v0 + t * v1)
+        return np.vstack(parts) if parts else np.zeros((0, 3), dtype=np.float64)
+
+    def per_vertex_coord_peano_bounds(
+        self,
+        q0: np.ndarray,
+        q1: np.ndarray,
+        tau_a: float,
+        tau_b: float,
+    ) -> tuple[np.ndarray, bool, float]:
+        """Exact per-vertex Theorem 2 Peano chord deviation bounds for W(q(tau)) on [tau_a, tau_b].
+
+        Strictly zero for all 2D shell vertices and rigid obstacle vertices; per-ring Bishop-holonomy
+        exact bound delta_{ab,p}^{coord} for every 1D hollow-tube vertex.
+        """
+        delta_v = np.zeros(self.n_total_verts, dtype=np.float64)
+        max_ind = 0.0
+        for rs in self.rod_specs:
+            qr0 = q0[rs.dof_offset : rs.dof_offset + rs.mesh.n_dofs]
+            qr1 = q1[rs.dof_offset : rs.dof_offset + rs.mesh.n_dofs]
+            d_ring, ok, ind = _rod_coord_peano_bounds_per_ring(rs, qr0, qr1, tau_a, tau_b)
+            max_ind = max(max_ind, ind)
+            if not ok:
+                return np.full(self.n_total_verts, np.inf, dtype=np.float64), False, max_ind
+            delta_v[rs.vert_offset : rs.vert_offset + rs.n_verts] = np.repeat(d_ring, rs.n_phi)
+        return delta_v, True, max_ind
+
+    def per_vertex_homotopy_peano_bounds(
+        self,
+        hdata: dict[str, Any],
+        tau_a: float,
+        tau_b: float,
+    ) -> np.ndarray:
+        """Exact per-vertex Theorem 2 Peano chord deviation bounds for endpoint SO(3) geodesic homotopy."""
+        delta_v = np.zeros(self.n_total_verts, dtype=np.float64)
+        h = abs(float(tau_b) - float(tau_a))
+        if h <= 0.0 or not hdata["rods"]:
+            return delta_v
+        for rs, _, _, _, psi, _, a0, a1, r0 in hdata["rods"]:
+            aa = (1.0 - tau_a) * a0 + tau_a * a1
+            ab = (1.0 - tau_b) * a0 + tau_b * a1
+            u_a = np.abs(1.0 + aa[:, 0]) + np.hypot(aa[:, 1], aa[:, 2])
+            u_b = np.abs(1.0 + ab[:, 0]) + np.hypot(ab[:, 1], ab[:, 2])
+            u_max = np.maximum(u_a, u_b)
+            da = a1 - a0
+            du_ab = h * (np.abs(da[:, 0]) + np.hypot(da[:, 1], da[:, 2]))
+            psi_ab = h * psi
+            d_ring = 0.125 * r0 * (psi_ab * psi_ab * u_max + 2.0 * psi_ab * du_ab)
+            delta_v[rs.vert_offset : rs.vert_offset + rs.n_verts] = np.repeat(d_ring, rs.n_phi)
+        return delta_v
+
     def curve_chord_deviation_bound(self, hdata: dict[str, Any], tau_a: float, tau_b: float) -> float:
         """Exact closed-form Theorem 2 Peano bound: max_{tau in [a,b]} ||V(tau) - L_ab(tau)||_2 <= delta_ab.
 
@@ -894,18 +1261,219 @@ class IPCTKC1ContactSystem:
         for _, _, _, _, psi, _, a0, a1, r0 in hdata["rods"]:
             aa = (1.0 - tau_a) * a0 + tau_a * a1
             ab = (1.0 - tau_b) * a0 + tau_b * a1
-            u_a = 1.0 + np.abs(aa[:, 0]) + 1.5 * np.hypot(aa[:, 1], aa[:, 2])
-            u_b = 1.0 + np.abs(ab[:, 0]) + 1.5 * np.hypot(ab[:, 1], ab[:, 2])
+            u_a = np.abs(1.0 + aa[:, 0]) + np.hypot(aa[:, 1], aa[:, 2])
+            u_b = np.abs(1.0 + ab[:, 0]) + np.hypot(ab[:, 1], ab[:, 2])
             u_max = np.maximum(u_a, u_b)
             da = a1 - a0
-            du_ab = h * (np.abs(da[:, 0]) + 1.5 * np.hypot(da[:, 1], da[:, 2]))
+            du_ab = h * (np.abs(da[:, 0]) + np.hypot(da[:, 1], da[:, 2]))
             psi_ab = h * psi
-            # Exact Peano bound: (h^2 / 8) * ||V''(tau)||_2 <= (1/8) * r0 * (psi_ab^2 * u_max + 2 * psi_ab * du_ab)
             d_ring = 0.125 * r0 * (psi_ab * psi_ab * u_max + 2.0 * psi_ab * du_ab)
             dm = float(np.max(d_ring))
             if dm > delta_max:
                 delta_max = dm
         return delta_max
+
+    def _embedded_rod_strips_mask(self, q0: np.ndarray, q1: np.ndarray, tau_a: float, tau_b: float) -> list[np.ndarray]:
+        """Exact analytical embedded-ring-strip certificate for each 1D rod on [tau_a, tau_b].
+
+        A ring strip (p, p+1) is certified strictly non-self-intersecting over all tau in [tau_a, tau_b] when:
+          1. Both rings are strictly star-shaped simple Jordan curves:
+             (1 + a0)(1 + a0 - zeta) - 0.75 * zeta^2 > 0.05  (strict positive polar-angle winding)
+          2. Consecutive ring planes never cross inside the outer tube radius:
+             (r_max_p + r_max_{p+1}) * sin(max_tilt) < 0.80 * min_{tau in [a,b]} ||x_{p+1}(tau) - x_p(tau)||_2.
+        """
+        masks: list[np.ndarray] = []
+        h = abs(float(tau_b) - float(tau_a))
+        for rs in self.rod_specs:
+            mesh = rs.mesh
+            qa0 = q0[rs.dof_offset : rs.dof_offset + mesh.n_dofs].reshape(mesh.n_nodes, DOFS_PER_ROD_NODE)
+            qa1 = q1[rs.dof_offset : rs.dof_offset + mesh.n_dofs].reshape(mesh.n_nodes, DOFS_PER_ROD_NODE)
+            assert rs.xis_ring is not None
+            n_per = rs.samples_per_elem
+            n_rings = mesh.n_elems * n_per + 1
+            r0 = float(mesh.spec.r_out_m if rs.radius_mode == "outer" else mesh.spec.r_in_m)
+            ds = mesh.ds
+            inv_ds = 1.0 / ds
+            hv_ring, hd1_ring, _ = hermite_1d_basis(rs.xis_ring)
+            hv_end, hd1_end, _ = hermite_1d_basis(np.array([1.0]))
+
+            x0 = np.zeros((n_rings, 3)); x1 = np.zeros((n_rings, 3))
+            d0 = np.zeros((n_rings, 3)); d1 = np.zeros((n_rings, 3))
+            a0_arr = np.zeros((n_rings, 3)); a1_arr = np.zeros((n_rings, 3))
+            idx = 0
+            for e in range(mesh.n_elems):
+                sub = n_per + (1 if e == mesh.n_elems - 1 else 0)
+                for k in range(sub):
+                    xi = float(rs.xis_ring[k]) if k < n_per else 1.0
+                    hv = hv_ring[k] if k < n_per else hv_end[0]
+                    hd1 = hd1_ring[k] if k < n_per else hd1_end[0]
+                    w0, w1 = 1.0 - xi, xi
+                    for qa, xo, do, ao in ((qa0, x0, d0, a0_arr), (qa1, x1, d1, a1_arr)):
+                        xo[idx] = hv[0]*qa[e,0:3] + ds*hv[1]*qa[e,3:6] + hv[2]*qa[e+1,0:3] + ds*hv[3]*qa[e+1,3:6]
+                        do[idx] = (hd1[0]*inv_ds)*qa[e,0:3] + hd1[1]*qa[e,3:6] + (hd1[2]*inv_ds)*qa[e+1,0:3] + hd1[3]*qa[e+1,3:6]
+                        ao[idx] = w0*qa[e,7:10] + w1*qa[e+1,7:10]
+                    idx += 1
+
+            xa = (1.0 - tau_a) * x0 + tau_a * x1
+            xb = (1.0 - tau_b) * x0 + tau_b * x1
+            da = (1.0 - tau_a) * d0 + tau_a * d1
+            db = (1.0 - tau_b) * d0 + tau_b * d1
+            aa = (1.0 - tau_a) * a0_arr + tau_a * a1_arr
+            ab = (1.0 - tau_b) * a0_arr + tau_b * a1_arr
+
+            # Condition 1: strictly star-shaped simple Jordan rings on all of [ta, tb]
+            a0_min = np.minimum(aa[:, 0], ab[:, 0])
+            z_max = np.maximum(np.hypot(aa[:, 1], aa[:, 2]), np.hypot(ab[:, 1], ab[:, 2]))
+            ring_simple = ((1.0 + a0_min) * (1.0 + a0_min - z_max) - 0.75 * z_max * z_max) > 0.05
+            r_max = r0 * (np.maximum(np.abs(1.0 + aa[:, 0]), np.abs(1.0 + ab[:, 0])) + z_max)
+
+            # Condition 2: consecutive rings strictly separated along their chord
+            if n_rings <= 1:
+                masks.append(ring_simple)
+                continue
+            ca_vec = xa[1:] - xa[:-1]
+            cb_vec = xb[1:] - xb[:-1]
+            cv = cb_vec - ca_vec
+            cv2 = np.sum(cv * cv, axis=1)
+            s_min = np.where(cv2 > 1e-24, np.clip(-np.sum(ca_vec * cv, axis=1) / np.maximum(cv2, 1e-24), 0.0, 1.0), 0.0)
+            L_min = np.linalg.norm(ca_vec + s_min[:, None] * cv, axis=1)
+            ca_u = ca_vec / np.maximum(np.linalg.norm(ca_vec, axis=1, keepdims=True), 1e-12)
+            cb_u = cb_vec / np.maximum(np.linalg.norm(cb_vec, axis=1, keepdims=True), 1e-12)
+            ta_u = da / np.maximum(np.linalg.norm(da, axis=1, keepdims=True), 1e-12)
+            tb_u = db / np.maximum(np.linalg.norm(db, axis=1, keepdims=True), 1e-12)
+            # Upper bound on tangent-to-chord tilt angle over [ta, tb]
+            v_d = d1 - d0
+            v_d2 = np.sum(v_d * v_d, axis=1)
+            ts = np.where(v_d2 > 1e-24, np.clip(tau_a - np.sum(da * v_d, axis=1) / np.maximum(v_d2, 1e-24), tau_a, tau_b), tau_a)
+            m_d = np.maximum(np.linalg.norm((1.0 - ts[:, None]) * d0 + ts[:, None] * d1, axis=1), 1e-12)
+            om_d = np.linalg.norm(np.cross(da, v_d), axis=1) / (m_d * m_d)
+            om_c = np.linalg.norm(np.cross(ca_vec, cv), axis=1) / np.maximum(L_min * L_min, 1e-12)
+            tilt_0 = 0.5 * (np.arccos(np.clip(np.sum(ta_u[:-1] * ca_u, axis=1), -1.0, 1.0)) +
+                            np.arccos(np.clip(np.sum(tb_u[:-1] * cb_u, axis=1), -1.0, 1.0))) + 0.5 * h * (om_d[:-1] + om_c)
+            tilt_1 = 0.5 * (np.arccos(np.clip(np.sum(ta_u[1:] * ca_u, axis=1), -1.0, 1.0)) +
+                            np.arccos(np.clip(np.sum(tb_u[1:] * cb_u, axis=1), -1.0, 1.0))) + 0.5 * h * (om_d[1:] + om_c)
+            sin_t0 = np.sin(np.minimum(tilt_0, 0.5 * math.pi))
+            sin_t1 = np.sin(np.minimum(tilt_1, 0.5 * math.pi))
+            strip_ok = ring_simple[:-1] & ring_simple[1:] & ((r_max[:-1] * sin_t0 + r_max[1:] * sin_t1) < 0.80 * L_min)
+            masks.append(strip_ok)
+        return masks
+
+    def _certify_chord_local_envelopes(
+        self,
+        Va: np.ndarray,
+        Vb: np.ndarray,
+        delta_v: np.ndarray,
+        active_vf: list[tuple[int, int]] | None,
+        active_ee: list[tuple[int, int]] | None,
+        embedded_strips: list[np.ndarray] | None = None,
+    ) -> tuple[bool, float, list[tuple[int, int]], list[tuple[int, int]], int]:
+        """Exact per-primitive local-envelope Tight-Inclusion CCD with embedded-strip & active-set pruning."""
+        faces = self.faces_all
+        edges = self.edges_all
+        v_lo = np.minimum(Va, Vb) - delta_v[:, None]
+        v_hi = np.maximum(Va, Vb) + delta_v[:, None]
+        f_lo = np.minimum(np.minimum(v_lo[faces[:, 0]], v_lo[faces[:, 1]]), v_lo[faces[:, 2]]) if len(faces) else np.zeros((0, 3))
+        f_hi = np.maximum(np.maximum(v_hi[faces[:, 0]], v_hi[faces[:, 1]]), v_hi[faces[:, 2]]) if len(faces) else np.zeros((0, 3))
+        e_lo = np.minimum(v_lo[edges[:, 0]], v_lo[edges[:, 1]]) if len(edges) else np.zeros((0, 3))
+        e_hi = np.maximum(v_hi[edges[:, 0]], v_hi[edges[:, 1]]) if len(edges) else np.zeros((0, 3))
+
+        delta_f = np.maximum(np.maximum(delta_v[faces[:, 0]], delta_v[faces[:, 1]]), delta_v[faces[:, 2]]) if len(faces) else np.zeros(0)
+        delta_e = np.maximum(delta_v[edges[:, 0]], delta_v[edges[:, 1]]) if len(edges) else np.zeros(0)
+
+        if active_vf is None or active_ee is None:
+            v_moved = (np.max(np.abs(Vb - Va), axis=1) > 1e-13) | (delta_v > 0.0)
+            f_moved = (v_moved[faces[:, 0]] | v_moved[faces[:, 1]] | v_moved[faces[:, 2]]) if len(faces) else np.zeros(0, dtype=bool)
+            e_moved = (v_moved[edges[:, 0]] | v_moved[edges[:, 1]]) if len(edges) else np.zeros(0, dtype=bool)
+            cand_vf = _broadphase_aabb_pairs_vf(v_lo, v_hi, f_lo, f_hi, faces, v_moved, f_moved)
+            cand_ee = _broadphase_aabb_pairs_ee(e_lo, e_hi, edges, e_moved)
+            # Prune pairs provably contained inside a single analytically-embedded cylindrical rod strip (p, p+1)
+            if embedded_strips:
+                vb = self._v_body
+                vr = self._v_ring
+                n_rods = len(embedded_strips)
+                if cand_vf:
+                    filt_vf = []
+                    for v, f in cand_vf:
+                        b = int(vb[v])
+                        if 0 <= b < n_rods and b == int(vb[faces[f, 0]]):
+                            r_lo = min(int(vr[v]), int(vr[faces[f, 0]]), int(vr[faces[f, 1]]), int(vr[faces[f, 2]]))
+                            r_hi = max(int(vr[v]), int(vr[faces[f, 0]]), int(vr[faces[f, 1]]), int(vr[faces[f, 2]]))
+                            if r_hi - r_lo <= 1:
+                                s_idx = min(r_lo, len(embedded_strips[b]) - 1)
+                                if s_idx >= 0 and bool(embedded_strips[b][s_idx]):
+                                    continue
+                        filt_vf.append((v, f))
+                    cand_vf = filt_vf
+                if cand_ee:
+                    filt_ee = []
+                    for e0, e1 in cand_ee:
+                        a0, a1 = int(edges[e0, 0]), int(edges[e0, 1])
+                        b0, b1 = int(edges[e1, 0]), int(edges[e1, 1])
+                        b = int(vb[a0])
+                        if 0 <= b < n_rods and b == int(vb[b0]):
+                            r_lo = min(int(vr[a0]), int(vr[a1]), int(vr[b0]), int(vr[b1]))
+                            r_hi = max(int(vr[a0]), int(vr[a1]), int(vr[b0]), int(vr[b1]))
+                            if r_hi - r_lo <= 1:
+                                s_idx = min(r_lo, len(embedded_strips[b]) - 1)
+                                if s_idx >= 0 and bool(embedded_strips[b][s_idx]):
+                                    continue
+                        filt_ee.append((e0, e1))
+                    cand_ee = filt_ee
+        else:
+            cand_vf = active_vf
+            cand_ee = active_ee
+
+        ticcd = self._ticcd
+        failed_vf: list[tuple[int, int]] = []
+        failed_ee: list[tuple[int, int]] = []
+        min_toi = 1.0
+        n_queries = 0
+
+        for v, f in cand_vf:
+            if (
+                v_lo[v, 0] > f_hi[f, 0] or v_hi[v, 0] < f_lo[f, 0] or
+                v_lo[v, 1] > f_hi[f, 1] or v_hi[v, 1] < f_lo[f, 1] or
+                v_lo[v, 2] > f_hi[f, 2] or v_hi[v, 2] < f_lo[f, 2]
+            ):
+                continue
+            d_pair = float(delta_v[v] + delta_f[f])
+            f0, f1, f2 = int(faces[f, 0]), int(faces[f, 1]), int(faces[f, 2])
+            n_queries += 1
+            hit, toi = ticcd.point_triangle_ccd(
+                Va[v], Va[f0], Va[f1], Va[f2],
+                Vb[v], Vb[f0], Vb[f1], Vb[f2],
+                min_distance=d_pair,
+                tmax=1.0,
+            )
+            if hit:
+                failed_vf.append((v, f))
+                if toi < min_toi:
+                    min_toi = float(toi)
+
+        for e0, e1 in cand_ee:
+            if (
+                e_lo[e0, 0] > e_hi[e1, 0] or e_hi[e0, 0] < e_lo[e1, 0] or
+                e_lo[e0, 1] > e_hi[e1, 1] or e_hi[e0, 1] < e_lo[e1, 1] or
+                e_lo[e0, 2] > e_hi[e1, 2] or e_hi[e0, 2] < e_lo[e1, 2]
+            ):
+                continue
+            d_pair = float(delta_e[e0] + delta_e[e1])
+            a0, a1 = int(edges[e0, 0]), int(edges[e0, 1])
+            b0, b1 = int(edges[e1, 0]), int(edges[e1, 1])
+            n_queries += 1
+            hit, toi = ticcd.edge_edge_ccd(
+                Va[a0], Va[a1], Va[b0], Va[b1],
+                Vb[a0], Vb[a1], Vb[b0], Vb[b1],
+                min_distance=d_pair,
+                tmax=1.0,
+            )
+            if hit:
+                failed_ee.append((e0, e1))
+                if toi < min_toi:
+                    min_toi = float(toi)
+
+        ok = (len(failed_vf) == 0) and (len(failed_ee) == 0)
+        return ok, min_toi, failed_vf, failed_ee, n_queries
 
     def certify_curved_trajectory_step(
         self,
@@ -916,19 +1484,26 @@ class IPCTKC1ContactSystem:
         rigid_V1: Sequence[np.ndarray] | None = None,
         max_bisect_depth: int = 6,
         safety: float = 0.80,
+        trajectory_mode: str = "bishop_coordinate",
+        use_local_envelopes: bool = True,
     ) -> CurvedCCDCertificate:
         """Adaptive Dyadic Curved-Trajectory Conservative CCD (Theorem 2).
 
-        Recursively partitions [0, 1] into chords [a, b] and certifies each chord via Tight-Inclusion CCD
-        with exact min_distance = 2 * delta_ab. Enforces the geodesic non-wrap precondition max_i |dtheta_i| < pi
-        before extracting SO(3) geodesics; when certified=False, max_safe_alpha is a conservative homotopy cap
-        and any partial nonlinear coordinate step q0 + alpha*(q1-q0) must be re-certified before acceptance.
+        Supports two exact trajectory certifications:
+          - `trajectory_mode="bishop_coordinate"` (default): directly certifies the exact solver-reconstructed
+            coordinate trajectory W((1-tau)*q0 + tau*q1) with refreshed Bishop frames using the closed-form
+            per-ring Fuller-Bishop holonomy Peano bound delta_{ab,p}^{coord} (zero trajectory gap!).
+          - `trajectory_mode="geodesic_homotopy"`: certifies the constant-rate endpoint SO(3) geodesic homotopy.
+
+        When `use_local_envelopes=True` (default), enforces exact per-primitive local separation
+        d_pair = delta_{P1} + delta_{P2} (zero bloat on stationary rings, 2D shells, and rigid obstacles)
+        with active-set inheritance across dyadic bisection levels.
         """
         import time as _time
 
         t0 = _time.perf_counter()
 
-        # Precondition of Theorem 2: enforce per-step material twist |Delta theta| < pi AND total SO(3) frame rotation Psi < pi
+        # Precondition of Theorem 2: enforce per-step material twist |Delta theta| < pi
         max_dtheta = 0.0
         for rs in self.rod_specs:
             qr0 = np.asarray(q0[rs.dof_offset : rs.dof_offset + rs.mesh.n_dofs], dtype=np.float64).reshape(rs.mesh.n_nodes, DOFS_PER_ROD_NODE)
@@ -945,29 +1520,41 @@ class IPCTKC1ContactSystem:
                 max_depth=0,
                 max_chord_delta_m=float("inf"),
                 wall_time_ms=round((_time.perf_counter() - t0) * 1000.0, 3),
+                trajectory_mode=trajectory_mode,
             )
 
-        hdata = self._prepare_homotopy_data(q0, q1, rigid_V0=rigid_V0, rigid_V1=rigid_V1)
-        # Also verify total SO(3) material-frame geodesic rotation Psi < pi (catches large tangent swivel + twist combined!)
-        max_psi = 0.0
-        for _, _, _, _, psi, _, _, _, _ in hdata["rods"]:
-            if len(psi) > 0:
-                max_psi = max(max_psi, float(np.max(psi)))
-        if max_psi >= math.pi - 1.0e-2:
-            safe_cap = min(0.5, safety * (math.pi - 0.05) / max(max_psi, 1e-12))
-            return CurvedCCDCertificate(
-                certified=False,
-                max_safe_alpha=float(safe_cap),
-                n_chords=0,
-                max_depth=0,
-                max_chord_delta_m=float("inf"),
-                wall_time_ms=round((_time.perf_counter() - t0) * 1000.0, 3),
-            )
-        V_start = self.eval_homotopy_vertices(hdata, 0.0)
-        V_end = self.eval_homotopy_vertices(hdata, 1.0)
+        use_coord = (trajectory_mode == "bishop_coordinate")
+        hdata = None if use_coord else self._prepare_homotopy_data(q0, q1, rigid_V0=rigid_V0, rigid_V1=rigid_V1)
+
+        if not use_coord:
+            assert hdata is not None
+            max_psi = 0.0
+            for _, _, _, _, psi, _, _, _, _ in hdata["rods"]:
+                if len(psi) > 0:
+                    max_psi = max(max_psi, float(np.max(psi)))
+            if max_psi >= math.pi - 1.0e-2:
+                safe_cap = min(0.5, safety * (math.pi - 0.05) / max(max_psi, 1e-12))
+                return CurvedCCDCertificate(
+                    certified=False,
+                    max_safe_alpha=float(safe_cap),
+                    n_chords=0,
+                    max_depth=0,
+                    max_chord_delta_m=float("inf"),
+                    wall_time_ms=round((_time.perf_counter() - t0) * 1000.0, 3),
+                    trajectory_mode=trajectory_mode,
+                )
+
+        def _eval_traj(tau_val: float) -> np.ndarray:
+            if use_coord:
+                return self.eval_coordinate_vertices(q0, q1, tau_val, rigid_V0=rigid_V0, rigid_V1=rigid_V1)
+            assert hdata is not None
+            return self.eval_homotopy_vertices(hdata, tau_val)
+
+        V_start = _eval_traj(0.0)
+        V_end = _eval_traj(1.0)
 
         # Fast exact path for pure 2D shells (delta == 0 identically!)
-        if not hdata["rods"]:
+        if not self.rod_specs:
             toi = float(ipctk.compute_collision_free_stepsize(self.collision_mesh, V_start, V_end, min_distance=0.0))
             ok = (toi >= 1.0 - 1e-12) and (not bool(ipctk.has_intersections(self.collision_mesh, V_end)))
             return CurvedCCDCertificate(
@@ -977,57 +1564,129 @@ class IPCTKC1ContactSystem:
                 max_depth=0,
                 max_chord_delta_m=0.0,
                 wall_time_ms=round((_time.perf_counter() - t0) * 1000.0, 3),
+                trajectory_mode=trajectory_mode,
             )
+
+        # Precondition check for bishop_coordinate on [0, 1] (non-cusp, non-reference-switch, non-pi-fold)
+        if use_coord:
+            _, root_ok, root_ind = self.per_vertex_coord_peano_bounds(q0, q1, 0.0, 1.0)
+            if not root_ok:
+                safe_cap = min(0.5, safety * (math.pi - 0.05) / max(root_ind, math.pi))
+                return CurvedCCDCertificate(
+                    certified=False,
+                    max_safe_alpha=float(safe_cap),
+                    n_chords=0,
+                    max_depth=0,
+                    max_chord_delta_m=float("inf"),
+                    wall_time_ms=round((_time.perf_counter() - t0) * 1000.0, 3),
+                    trajectory_mode=trajectory_mode,
+                )
 
         n_chords = 0
         max_d = 0
         max_delta = 0.0
-        # Compute conservative mesh-scale threshold so coarse chords whose 2*delta exceeds local non-adjacent mesh spacing
-        # bisect immediately without wasted CCD queries (4x tighter delta per bisection level!).
+        total_queries = 0
         if len(self.edges_all) > 0:
             elen = np.linalg.norm(V_start[self.edges_all[:, 1]] - V_start[self.edges_all[:, 0]], axis=1)
             min_edge = float(np.min(elen)) if len(elen) > 0 else 0.002
         else:
             min_edge = 0.002
-        d_skip_thresh = min(0.20 * min_edge, 0.0005)
+        d_skip_global = min(0.20 * min_edge, 0.0005)
+        d_skip_local = min(0.15 * min_edge, 0.0004)
         try:
             ipctk.set_logger_level(ipctk.LoggerLevel.error)
         except Exception:
             pass
 
-        def _certify_interval(ta: float, tb: float, Va: np.ndarray, Vb: np.ndarray, depth: int) -> tuple[bool, float]:
-            nonlocal n_chords, max_d, max_delta
+        def _get_delta_v(ta: float, tb: float) -> tuple[np.ndarray, bool]:
+            if use_coord:
+                dv, ok, _ = self.per_vertex_coord_peano_bounds(q0, q1, ta, tb)
+                return dv, ok
+            assert hdata is not None
+            return self.per_vertex_homotopy_peano_bounds(hdata, ta, tb), True
+
+        def _certify_interval(
+            ta: float,
+            tb: float,
+            Va: np.ndarray,
+            Vb: np.ndarray,
+            depth: int,
+            act_vf: list[tuple[int, int]] | None,
+            act_ee: list[tuple[int, int]] | None,
+        ) -> tuple[bool, float]:
+            nonlocal n_chords, max_d, max_delta, total_queries
             max_d = max(max_d, depth)
-            delta = self.curve_chord_deviation_bound(hdata, ta, tb)
-            d_req = 2.0 * delta
-            # If curvature envelope exceeds local mesh clearance scale, bisect immediately (4x tighter delta per level!)
-            if d_req > d_skip_thresh and depth < max_bisect_depth:
+            delta_v, ok_bnd = _get_delta_v(ta, tb)
+            if not ok_bnd:
+                if depth < max_bisect_depth:
+                    tm = 0.5 * (ta + tb)
+                    Vm = _eval_traj(tm)
+                    ok_l, safe_l = _certify_interval(ta, tm, Va, Vm, depth + 1, None, None)
+                    if not ok_l:
+                        return False, safe_l
+                    return _certify_interval(tm, tb, Vm, Vb, depth + 1, None, None)
+                return False, ta
+
+            delta_max = float(np.max(delta_v)) if len(delta_v) > 0 else 0.0
+
+            if use_local_envelopes:
+                # If root envelope is much larger than mesh edge scale, pre-bisect to shrink 4x before initial broadphase
+                if act_vf is None and delta_max > d_skip_local and depth < max_bisect_depth:
+                    tm = 0.5 * (ta + tb)
+                    Vm = _eval_traj(tm)
+                    ok_l, safe_l = _certify_interval(ta, tm, Va, Vm, depth + 1, None, None)
+                    if not ok_l:
+                        return False, safe_l
+                    return _certify_interval(tm, tb, Vm, Vb, depth + 1, None, None)
+
+                n_chords += 1
+                emb_strips = self._embedded_rod_strips_mask(q0, q1, ta, tb) if (act_vf is None and use_coord) else None
+                ok_c, min_toi, fail_vf, fail_ee, nq = self._certify_chord_local_envelopes(
+                    Va, Vb, delta_v, act_vf, act_ee, embedded_strips=emb_strips,
+                )
+                total_queries += nq
+                if ok_c and not bool(ipctk.has_intersections(self.collision_mesh, Vb)):
+                    max_delta = max(max_delta, delta_max)
+                    return True, tb
+                if depth < max_bisect_depth and (delta_max > 1e-7 or min_toi > 0.05):
+                    tm = 0.5 * (ta + tb)
+                    Vm = _eval_traj(tm)
+                    # Pass ONLY uncertified active pairs down to both children (if ok_c was True but Vb intersected, re-init None)
+                    next_vf = fail_vf if not ok_c else None
+                    next_ee = fail_ee if not ok_c else None
+                    ok_l, safe_l = _certify_interval(ta, tm, Va, Vm, depth + 1, next_vf, next_ee)
+                    if not ok_l:
+                        return False, safe_l
+                    return _certify_interval(tm, tb, Vm, Vb, depth + 1, next_vf, next_ee)
+                safe_t = ta + max(0.0, safety * min_toi) * (tb - ta)
+                return False, safe_t
+
+            # Legacy global-scalar min_distance path (kept for direct ablation comparison!)
+            d_req = 2.0 * delta_max
+            if d_req > d_skip_global and depth < max_bisect_depth:
                 tm = 0.5 * (ta + tb)
-                Vm = self.eval_homotopy_vertices(hdata, tm)
-                ok_l, safe_l = _certify_interval(ta, tm, Va, Vm, depth + 1)
+                Vm = _eval_traj(tm)
+                ok_l, safe_l = _certify_interval(ta, tm, Va, Vm, depth + 1, None, None)
                 if not ok_l:
                     return False, safe_l
-                return _certify_interval(tm, tb, Vm, Vb, depth + 1)
+                return _certify_interval(tm, tb, Vm, Vb, depth + 1, None, None)
 
             n_chords += 1
-            # Exact conservative Tight-Inclusion CCD inflated by 2 * delta_ab!
             toi = float(ipctk.compute_collision_free_stepsize(self.collision_mesh, Va, Vb, min_distance=d_req))
             if toi >= 1.0 - 1e-12 and not bool(ipctk.has_intersections(self.collision_mesh, Vb)):
-                max_delta = max(max_delta, delta)
+                max_delta = max(max_delta, delta_max)
                 return True, tb
-            # Bisect interval to shrink delta quadratically (4x per level) until collision or certified!
             if depth < max_bisect_depth and (d_req > 1e-7 or toi > 0.05):
                 tm = 0.5 * (ta + tb)
-                Vm = self.eval_homotopy_vertices(hdata, tm)
-                ok_l, safe_l = _certify_interval(ta, tm, Va, Vm, depth + 1)
+                Vm = _eval_traj(tm)
+                ok_l, safe_l = _certify_interval(ta, tm, Va, Vm, depth + 1, None, None)
                 if not ok_l:
                     return False, safe_l
-                return _certify_interval(tm, tb, Vm, Vb, depth + 1)
-            # True physical collision encountered inside [ta, tb]: fall back safely to ta + safety * toi * (tb - ta)
+                return _certify_interval(tm, tb, Vm, Vb, depth + 1, None, None)
             safe_t = ta + max(0.0, safety * toi) * (tb - ta)
             return False, safe_t
 
-        ok_all, alpha_safe = _certify_interval(0.0, 1.0, V_start, V_end, 0)
+        ok_all, alpha_safe = _certify_interval(0.0, 1.0, V_start, V_end, 0, None, None)
         return CurvedCCDCertificate(
             certified=ok_all,
             max_safe_alpha=1.0 if ok_all else float(alpha_safe),
@@ -1035,6 +1694,8 @@ class IPCTKC1ContactSystem:
             max_depth=max_d,
             max_chord_delta_m=max_delta,
             wall_time_ms=round((_time.perf_counter() - t0) * 1000.0, 3),
+            trajectory_mode=trajectory_mode,
+            n_narrow_phase_queries=total_queries,
         )
 
     def has_intersections(self, q_all: np.ndarray, *, rigid_V_list: Sequence[np.ndarray] | None = None) -> bool:

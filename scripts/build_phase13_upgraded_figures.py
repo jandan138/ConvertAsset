@@ -633,11 +633,13 @@ def build_figS6_upgraded(sc: Path, out_dir: Path) -> None:
     rd_kink_ov = meshes[rd_v_keys[-1].replace("_V", "_oval")]
     sil_rd = p12["canonical_silicone_tube"]["ours_210dof_clamped_ends"]
     dof_rat = int(round(sil_sh["n_dofs"] / sil_rd["n_dofs"]))
+    p17_1d = json.loads((sc / "siga_phase17_rigor" / "phase17_1d_gpu_benchmarks.json").read_text(encoding="utf-8"))
+    t_rod_fast = float(p17_1d["same_gpu_elbow31_vs_ours"]["canonical_brazier"]["ours_rtx4090_wall_time_s"])
     _render_3d_tube_panel(
         ax3d_rd, rd_kink_v, meshes["rod_faces"], base_rgb=(0.18, 0.62, 0.48), kink_rgb=(0.88, 0.48, 0.18),
         oval_per_vert=np.repeat(rd_kink_ov, len(rd_kink_v) // len(rd_kink_ov)),
         title=f"(b) Ours $C^1$ Hollow Rod ({sil_rd['n_dofs']} DOFs, {dof_rat}$\\times$ Fewer)",
-        subtitle=f"Smooth quadrupole kink ({sil_rd['max_oval_pct']:.1f}% flat, $-{sil_rd['post_buckling_drop_pct']:.1f}\\%$ drop, {sil_rd['wall_time_s']:.1f}s)",
+        subtitle=f"Smooth quadrupole kink ({sil_rd['max_oval_pct']:.1f}% flat, $-{sil_rd['post_buckling_drop_pct']:.1f}\\%$ drop, {t_rod_fast:.1f}s GPU)",
     )
 
     # (c) Ovalization evolution (including ELBOW31 piercing 100% physical wall-contact ceiling!)

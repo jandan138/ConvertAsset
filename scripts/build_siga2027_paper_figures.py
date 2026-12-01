@@ -98,7 +98,9 @@ def _crop_center_aspect(
     shift_x: float = 0.0,
     shift_y: float = 0.0,
 ) -> np.ndarray:
-    im = np.asarray(Image.open(img_path).convert("RGB"))
+    raw = Image.open(img_path).convert("RGBA")
+    white_bg = Image.new("RGBA", raw.size, (255, 255, 255, 255))
+    im = np.asarray(Image.alpha_composite(white_bg, raw).convert("RGB"))
     H, W = im.shape[:2]
     if W / float(H) > aspect_w_over_h:
         ch = int(round(H / zoom))
@@ -614,6 +616,8 @@ def build_fig4_barb_selflock(scratch: Path, out_dir: Path) -> Path:
     _despine(ax1, keep_right=True)
     li15_p = scratch / "siga_phase15_li2010" / "phase15_li2010_benchmarks.json"
     li_barb = json.loads(li15_p.read_text(encoding="utf-8"))["barb_3olive_pinch_calibrated"]
+    p17_1d = json.loads((scratch / "siga_phase17_rigor" / "phase17_1d_gpu_benchmarks.json").read_text(encoding="utf-8"))
+    b17 = p17_1d["table2_barb_exact_eq13"]["ne_10"]
     labels = [
         "Classic DER\n(43 DOFs)",
         "Ours " r"$C^1$" "\n(110 DOFs)",
@@ -623,14 +627,14 @@ def build_fig4_barb_selflock(scratch: Path, out_dir: Path) -> Path:
     ]
     hoop = [
         rows[0]["hoop_expansion_pct"],
-        rows[3]["hoop_expansion_pct"],
+        b17["cuff_hoop_expansion_pct"],
         li_barb["hoop_expansion_pct"],
         rows[2]["hoop_expansion_pct"],
         rows[1]["hoop_expansion_pct"],
     ]
     pull = [
         rows[0]["pull_off_mu085_n"],
-        rows[3]["pull_off_mu085_n"],
+        b17["axial_pull_off_capacity_n"],
         li_barb["pull_off_mu085_n"],
         rows[2]["pull_off_mu085_n"],
         rows[1]["pull_off_mu085_n"],
@@ -669,20 +673,22 @@ def build_fig4_barb_selflock(scratch: Path, out_dir: Path) -> Path:
 
 
 def build_fig5_unified_contact_heroes(scratch: Path, out_dir: Path) -> Path:
-    """Fig. 5: 2x2 Pure-White ACM TOG Cycles Showcase of Coupled 1D-1D, 1D-2D, and Condenser Bench."""
+    """Fig. 5: 2x2 Pure-White ACM TOG Cycles Showcase of Coupled 1D Self-Contact, 1D-1D, 1D-2D, and Condenser Bench."""
     pl = scratch / "siga_phase9_tog" / "plates_4k"
+    p17 = scratch / "siga_phase17_rigor"
     m5 = json.loads((scratch / "siga_phase5" / "siga_m3_hero_summary.json").read_text(encoding="utf-8"))
     m6 = json.loads((scratch / "siga_phase6" / "siga_p6_mega_scenes_summary.json").read_text(encoding="utf-8"))
+    kn = json.loads((p17 / "phase17_true_overhand_knot.json").read_text(encoding="utf-8"))
 
     items = [
+        (_crop_center_aspect(p17 / "hero_overhand_knot_tight_tog_alpha.png", 1.62, zoom=1.08),
+         rf"(a) Hero 3: 3-Crossing Overhand Knot ({kn['total_dofs']} DOFs) · {kn['knot_core_loop_contraction_pct']:.1f}% Cinch, {kn['peak_ovalization_pct']:.1f}% Pinch, 0/56 Isect."),
         (_crop_center_aspect(pl / "hero2_tog_white_4k.png", 1.62, zoom=1.08),
-         rf"(a) Tight Reef Knot (420 DOFs) · Pinch Ovalization {m5['hero2']['max_ovalization_a_pct']:.1f}%, 0 Intersections"),
+         rf"(b) Hero 4: Interlocking Dual-Tube Clasp (420 DOFs) · Pinch Ovalization {m5['hero2']['max_ovalization_a_pct']:.1f}%, 0/64 Isect."),
         (_crop_center_aspect(pl / "hero5_tog_white_4k.png", 1.62, zoom=1.14, shift_y=0.02),
-         rf"(b) $10\times 10\; C^1$ Linen + Drawstring + Brass Sphere ({m6['hero5']['total_dofs']:,} DOFs) · $+{m6['hero5']['min_ball_clearance_mm']:.2f}\,$mm Clear"),
+         rf"(c) Hero 5: $10\times 10\; C^1$ Linen + Drawstring + Brass Sphere ({m6['hero5']['total_dofs']:,} DOFs) · $+{m6['hero5']['min_ball_clearance_mm']:.2f}\,$mm Clear"),
         (_crop_center_aspect(pl / "hero6_tog_white_4k.png", 1.62, zoom=1.00),
-         rf"(c) Borosilicate Condenser Bench ({m6['hero6']['total_dofs']} DOFs) · Hoop $+{m6['hero6']['peak_hoop_expansion_pct']:.1f}\%$, $+{m6['hero6']['min_bore_clearance_mm']:.3f}\,$mm Clear"),
-        (_crop_center_aspect(pl / "hero1_tog_white_4k.png", 1.62, zoom=1.05, shift_y=0.03),
-         rf"(d) 3-Way Brazier Kink: DER (Back) vs. 5,328-DOF 3D FEM (Mid) vs. Ours 250-DOF $C^1$ (Front, {m5['hero1']['peak_ovalization_ours_pct']:.1f}%)"),
+         rf"(d) Hero 6: Borosilicate Condenser Bench ({m6['hero6']['total_dofs']} DOFs) · Hoop $+{m6['hero6']['peak_hoop_expansion_pct']:.1f}\%$, $+{m6['hero6']['min_bore_clearance_mm']:.3f}\,$mm Clear"),
     ]
     fig, axes = plt.subplots(2, 2, figsize=(13.2, 7.35), facecolor="#ffffff")
     for ax, (im, title) in zip(axes.ravel(), items):
@@ -690,7 +696,7 @@ def build_fig5_unified_contact_heroes(scratch: Path, out_dir: Path) -> Path:
         ax.set_xticks([]); ax.set_yticks([])
         for sp in ax.spines.values():
             sp.set_edgecolor("#e2e8f0"); sp.set_linewidth(0.75)
-        ax.set_xlabel(title, fontsize=8.3, color=C_DARK, labelpad=4)
+        ax.set_xlabel(title, fontsize=8.1, color=C_DARK, labelpad=4)
     fig.subplots_adjust(left=0.008, right=0.992, top=0.99, bottom=0.06, wspace=0.04, hspace=0.14)
     return _save_fig(fig, out_dir, "fig5_unified_contact_heroes")
 
@@ -967,7 +973,9 @@ def build_fig9_gpu_scaling(scratch: Path, out_dir: Path) -> Path:
     ax1.bar(x, gpu_ms, 0.50, color=C_OURS, alpha=0.92, label="Warp GPU Assembly")
     ax1.bar(x, cg_ms, 0.50, bottom=gpu_ms, color=C_FEM, alpha=0.88, label="Warp CG Linear Solve")
     for xi, (gm, cm) in enumerate(zip(gpu_ms, cg_ms)):
-        ax1.text(xi, gm + cm + 1.0, f"{gm+cm:.1f} ms", ha="center", va="bottom", fontsize=7.0, color=C_DARK, fontweight="bold")
+        # Standard half-up rounding (8.64->8.6, 15.11->15.1, 25.04->25.0, 31.85->31.9) matching text identically!
+        tot_ms = float(np.floor((gm + cm) * 10.0 + 0.5 + 1e-9)) / 10.0
+        ax1.text(xi, gm + cm + 1.0, f"{tot_ms:.1f} ms", ha="center", va="bottom", fontsize=7.0, color=C_DARK, fontweight="bold")
     ax1.set_xticks(x); ax1.set_xticklabels(grids, fontsize=7.2)
     ax1.set_ylabel("Steady-State Wall Time / Step (ms)")
     ax1.set_title("(b) End-to-End GPU Step Breakdown (Warm)", pad=5)

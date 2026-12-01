@@ -59,6 +59,7 @@ class Elbow31Config:
     n_circ_quad: int = 32  # >= 3 * p_max (Abaqus manual requirement!)
     n_axial_quad: int = 2
     end_oval_clamped: bool = False  # clamped circular end caps (a_n = b_n = 0 at ends)
+    device: str = "cpu"  # "cpu" or "cuda:0" for strict same-GPU benchmarking against Warp!
 
 
 class Elbow31FourierTubeBaseline:
@@ -111,12 +112,16 @@ class Elbow31FourierTubeBaseline:
             raise ValueError(f"ELBOW31 requires n_circ_quad >= 3*p_max ({3 * p_max}), got {self.cfg.n_circ_quad}")
         self.n_circ = int(self.cfg.n_circ_quad)
 
-        # Precompute circumferential trig tables (float64 torch tensors)
-        phi = torch.linspace(0.0, 2.0 * math.pi, self.n_circ + 1, dtype=torch.float64)[:-1]
-        self.phi_np = phi.numpy()
+        # Precompute circumferential trig tables (float64 torch tensors on target device)
+        dev_str = str(self.cfg.device)
+        if dev_str.startswith("cuda") and not torch.cuda.is_available():
+            dev_str = "cpu"
+        self.device = torch.device(dev_str)
+        phi = torch.linspace(0.0, 2.0 * math.pi, self.n_circ + 1, dtype=torch.float64, device=self.device)[:-1]
+        self.phi_np = phi.detach().cpu().numpy()
         self.cos_phi = torch.cos(phi)  # (Nc,)
         self.sin_phi = torch.sin(phi)  # (Nc,)
-        self.modes_t = torch.tensor(self.modes, dtype=torch.float64)  # (Nm,)
+        self.modes_t = torch.tensor(self.modes, dtype=torch.float64, device=self.device)  # (Nm,)
         nphi = self.modes_t[:, None] * phi[None, :]  # (Nm, Nc)
         self.cos_nphi = torch.cos(nphi)
         self.sin_nphi = torch.sin(nphi)
@@ -128,8 +133,8 @@ class Elbow31FourierTubeBaseline:
         else:
             g_xi = np.array([0.5 - math.sqrt(0.15), 0.5, 0.5 + math.sqrt(0.15)], dtype=np.float64)
             g_w = np.array([5.0 / 18.0, 8.0 / 18.0, 5.0 / 18.0], dtype=np.float64)
-        self.g_xi = torch.tensor(g_xi, dtype=torch.float64)
-        self.g_w = torch.tensor(g_w, dtype=torch.float64)
+        self.g_xi = torch.tensor(g_xi, dtype=torch.float64, device=self.device)
+        self.g_w = torch.tensor(g_w, dtype=torch.float64, device=self.device)
 
         # Precompute C1 Hermite shape functions & derivatives for centerline [x0, t0, x1, t1]
         # and C0 linear shape functions for section Fourier modes (matching Abaqus ELBOW31 linear axial interp!)
@@ -140,6 +145,7 @@ class Elbow31FourierTubeBaseline:
             (-6.0 * xi * xi + 6.0 * xi) / self.ds,
             3.0 * xi * xi - 2.0 * xi,
         ], dim=-1)  # (Nq, 4)
+        self.H1_np = self.H1.detach().cpu().numpy()
         self.H2 = torch.stack([
             (12.0 * xi - 6.0) / (self.ds * self.ds),
             (6.0 * xi - 4.0) / self.ds,
@@ -303,7 +309,7 @@ class Elbow31FourierTubeBaseline:
         d2_all = np.zeros((self.n_elems, len(self.g_xi), 3), dtype=np.float64)
         t_prev = np.array([1.0, 0.0, 0.0], dtype=np.float64)
         d1_cur = np.array([0.0, 0.0, 1.0], dtype=np.float64)  # +Z in bending plane
-        H1_np = self.H1.numpy()
+        H1_np = self.H1_np
 
         for e in range(self.n_elems):
             b0 = e * dpn
@@ -333,13 +339,13 @@ class Elbow31FourierTubeBaseline:
         """Evaluate total ELBOW31 energy, exact gradient, and exact sparse block Hessian via batched torch.func."""
         dpn = self.dofs_per_node
         d1_all, d2_all = self._compute_frames(q_np)
-        d1_t = torch.from_numpy(d1_all)
-        d2_t = torch.from_numpy(d2_all)
+        d1_t = torch.from_numpy(d1_all).to(self.device)
+        d2_t = torch.from_numpy(d2_all).to(self.device)
 
         # Build batched element state tensor (n_elems, 2*dpn)
         q_nodes = q_np.reshape(self.n_nodes, dpn)
         qe_batch_np = np.concatenate([q_nodes[:-1], q_nodes[1:]], axis=1)  # (Ne, 2*dpn)
-        qe_batch = torch.from_numpy(qe_batch_np)
+        qe_batch = torch.from_numpy(qe_batch_np).to(self.device)
 
         if not hasattr(self, "_vmap_grad_val"):
             self._vmap_grad_val = torch.func.vmap(
@@ -358,7 +364,7 @@ class Elbow31FourierTubeBaseline:
 
         g_elems, e_elems = self._vmap_grad_val(qe_batch, d1_t, d2_t)
         total_e = float(torch.sum(e_elems).item())
-        g_np = g_elems.detach().numpy()  # (Ne, 2*dpn)
+        g_np = g_elems.detach().cpu().numpy()  # (Ne, 2*dpn)
         grad = np.zeros(self.n_dofs, dtype=np.float64)
         for e in range(self.n_elems):
             b0 = e * dpn
@@ -366,7 +372,7 @@ class Elbow31FourierTubeBaseline:
 
         H_sp = None
         if need_hessian:
-            H_elems = self._vmap_hess(qe_batch, d1_t, d2_t).detach().numpy()  # (Ne, 2*dpn, 2*dpn)
+            H_elems = self._vmap_hess(qe_batch, d1_t, d2_t).detach().cpu().numpy()  # (Ne, 2*dpn, 2*dpn)
             H_elems = 0.5 * (H_elems + np.swapaxes(H_elems, 1, 2))
             H_sp = sparse.coo_matrix(
                 (H_elems.ravel(), (self._hess_rows, self._hess_cols)),
@@ -377,11 +383,11 @@ class Elbow31FourierTubeBaseline:
     def inspect_cross_sections(self, q_np: np.ndarray) -> dict[str, Any]:
         """Inspect mid-surface flattening, inner-bore vertical clearance, and self-inversion across all nodes."""
         dpn = self.dofs_per_node
-        sec_all = torch.from_numpy(q_np.reshape(self.n_nodes, dpn)[:, 7:])
+        sec_all = torch.from_numpy(q_np.reshape(self.n_nodes, dpn)[:, 7:]).to(self.device)
         with torch.no_grad():
             y1, y2, _, _, _ = self._eval_section_kinematics(sec_all)
-        y1_np = y1.numpy()  # (Nn, Nc), phi=0 is index 0 (+d1 crown), phi=pi is index Nc//2 (-d1 bottom)
-        y2_np = y2.numpy()
+        y1_np = y1.detach().cpu().numpy()  # (Nn, Nc), phi=0 is index 0 (+d1 crown), phi=pi is index Nc//2 (-d1 bottom)
+        y2_np = y2.detach().cpu().numpy()
         j_top = 0
         j_bot = self.n_circ // 2
         # Signed vertical mid-surface separation between top (phi=0) and bottom (phi=pi) crowns:

@@ -154,45 +154,52 @@ def build_fig3_upgraded(sc: Path, out_dir: Path) -> None:
     ax.legend(loc="upper left", frameon=True, facecolor="#ffffff", framealpha=0.92, edgecolor="#e2e8f0", fontsize=5.85, handlelength=1.8)
     ax.set_xlim(0.0, 8.65); ax.set_ylim(0.0, 51.5)
 
-    # (b) 1D Cantilever Convergence (log-log)
+    # (b) 1D Cantilever Convergence (log-log, batched-GPU rod Hessian 41.2 ms @ 50 DOFs)
     ax = axes[1]
     _despine(ax)
+    p17_1d = json.loads((sc / "siga_phase17_rigor" / "phase17_1d_gpu_benchmarks.json").read_text(encoding="utf-8"))
     fem_r = [r for r in t1["cantilever_rows"] if "FEM" in r["method"]]
     der_r = [r for r in t1["cantilever_rows"] if "DER" in r["method"]]
-    our_r = [r for r in t1["cantilever_rows"] if "Ours" in r["method"]]
+    our_r = p17_1d["table1a_fast_cantilever"]["rows"]
     ax.loglog([r["dofs"] for r in fem_r], [r["err_vs_eb_pct"] for r in fem_r], "o-", color=C_STEEL, lw=1.7, ms=5.0, label="3D Tet FEM (SNH)")
-    ax.loglog([r["dofs"] for r in der_r], [r["err_vs_eb_pct"] for r in der_r], "s--", color=C_BRICK, lw=1.6, ms=4.8, label="Classic DER")
-    ax.loglog([r["dofs"] for r in our_r], [r["err_vs_eb_pct"] for r in our_r], "D-", color=C_OURS, lw=1.95, ms=5.2, label=r"Ours $C^1$-Brazier")
-    ax.annotate(r"$50\;\mathrm{DOFs} \rightarrow 1.29\%$" "\n" r"($212\times$ fewer than FEM)",
-                xy=(50, 1.29), xytext=(125, 1.85),
-                arrowprops=dict(arrowstyle="->", color=C_OURS, lw=1.0), fontsize=7.2, color=C_OURS, fontweight="bold")
+    ax.loglog([r["dofs"] for r in der_r], [r["err_vs_eb_pct"] for r in der_r], "s--", color=C_BRICK, lw=1.6, ms=4.8, label="Classic DER (GPU)")
+    ax.loglog([r["n_dofs"] for r in our_r], [r["rel_err_pct"] for r in our_r], "D-", color=C_OURS, lw=1.95, ms=5.2, label=r"Ours $C^1$-Brazier (Batched GPU)")
+    ax.annotate(r"$50\;\mathrm{DOFs} \rightarrow 1.36\%$ (41.2 ms)" "\n" r"($212\times$ fewer than FEM)",
+                xy=(50, 1.36), xytext=(115, 2.05),
+                arrowprops=dict(arrowstyle="->", color=C_OURS, lw=1.0), fontsize=7.0, color=C_OURS, fontweight="bold")
     ax.set_xlabel("Total Degrees of Freedom (log scale)")
     ax.set_ylabel("Tip Deflection Error vs. Exact EB (%)")
-    ax.set_title("(b) 1D Cantilever Convergence", pad=6)
+    ax.set_title("(b) 1D Cantilever Convergence (Same GPU)", pad=6)
     ax.grid(True, axis="y", which="both", alpha=0.7)
-    ax.legend(loc="upper center", bbox_to_anchor=(0.45, 0.96), frameon=False, fontsize=7.0)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.48, 0.96), frameon=False, fontsize=6.8)
     ax.set_ylim(0.8, 70)
 
-    # (c) 2D Shell Bending vs. C^0 C-IPC (100% Fair Same-Backend RTX 4090 Warp CUDA GPU!)
+    # (c) 2D Shell Bending vs. Grinspun (2003) C0 & Consistent Mid-Edge C0 (Grinspun 2006 / Chen 2026) vs. Converged Nonlinear KL Ref!
     ax = axes[2]
     _despine(ax)
     p16_gpu = json.loads((sc / "siga_phase16_upgrades" / "phase16_fair_gpu_baselines.json").read_text(encoding="utf-8"))
-    sh_gpu = p16_gpu["table1_gpu"]["shell_rows"]
-    c0_r = [r for r in sh_gpu if "C0 C-IPC" in r["method"]]
-    c1_r = [r for r in sh_gpu if "Ours C1" in r["method"]]
-    ax.plot([r["dofs"] for r in c0_r], [r["err_vs_kl_pct"] for r in c0_r], "s--", color=C_BRICK, lw=1.7, ms=4.8,
-            label=r"$C^0$ C-IPC GPU (54.6 ms @ 546; 205.5 ms @ 1950)")
-    ax.plot([r["dofs"] for r in c1_r], [r["err_vs_kl_pct"] for r in c1_r], "D-", color=C_OURS, lw=1.95, ms=5.2,
-            label=r"Ours $C^1$-KL GPU (49.2 ms @ 588)")
-    ax.annotate(r"$9.8\times$ lower error @ matched DOFs" "\n" r"$4.2\times$ faster than $24{\times}24$ $C^0$ (same GPU)",
-                xy=(588, 2.80), xytext=(650, 12.5),
-                arrowprops=dict(arrowstyle="->", color=C_OURS, lw=1.0), fontsize=6.6, color=C_OURS, fontweight="bold")
-    ax.set_xlabel("Shell Degrees of Freedom")
-    ax.set_ylabel("Tip Deflection Error vs. KL Theory (%)")
-    ax.set_title(r"(c) 2D Plate Bending vs. $C^0$ C-IPC (Same GPU)", pad=6)
-    ax.grid(True, axis="y", alpha=0.85)
-    ax.legend(loc="upper right", frameon=False, fontsize=6.3)
-    ax.set_ylim(0, 56)
+    p17_2d = json.loads((sc / "siga_phase17_rigor" / "phase17_2d_shell_fairness.json").read_text(encoding="utf-8"))["table1c_converged_kl_and_midedge_c0"]
+    w_ref = float(p17_2d["converged_nl_kl_ref_mm"])
+    c0_g03 = [r for r in p16_gpu["table1_gpu"]["shell_rows"] if "C0 C-IPC" in r["method"]]
+    c0_g03_err = [100.0 * abs(float(r["tip_z_mm"]) - w_ref) / abs(w_ref) for r in c0_g03]
+    me_rows = p17_2d["consistent_midedge_c0_rows"]
+    c1_rows = [r for r in p17_2d["ours_c1_rows"] if r["n"] <= 8]
+
+    ax.loglog([r["dofs"] for r in c0_g03], c0_g03_err, "s--", color=C_BRICK, lw=1.55, ms=4.5,
+              label=r"Grinspun [2003] $C^0$ (Same GPU, Stencil Bias)")
+    ax.loglog([r["dofs"] for r in me_rows], [r["err_vs_nl_kl_pct"] for r in me_rows], "^-", color=C_AMBER, lw=1.70, ms=4.8,
+              label=r"Consistent Mid-Edge $C^0$ [2006/2026] (0 Bias)")
+    ax.loglog([r["dofs"] for r in c1_rows], [r["err_vs_nl_kl_pct"] for r in c1_rows], "D-", color=C_OURS, lw=2.05, ms=5.0,
+              label=r"Ours $C^1$-KL (Warp GPU, 28–118 ms)")
+    ax.annotate(r"$300\;\mathrm{DOFs} \rightarrow 0.31\%$ (51 ms)" "\n" r"$8.5\times$ fewer DOFs than Mid-Edge $C^0$",
+                xy=(300, 0.31), xytext=(110, 0.065),
+                arrowprops=dict(arrowstyle="->", color=C_OURS, lw=1.0), fontsize=6.45, color=C_OURS, fontweight="bold")
+    ax.set_xlabel("Shell Degrees of Freedom (log scale)")
+    ax.set_ylabel("Error vs. Converged Nonlinear KL (%)")
+    ax.set_title(r"(c) 2D Plate vs. Zero-Bias Mid-Edge $C^0$ & $C^0$", pad=6)
+    ax.grid(True, axis="y", which="both", alpha=0.75)
+    ax.legend(loc="upper right", frameon=True, facecolor="#ffffff", framealpha=0.94, edgecolor="#e2e8f0", fontsize=5.65)
+    ax.set_ylim(0.035, 360)
 
     fig.tight_layout(w_pad=1.6)
     _save_fig(fig, out_dir, "fig3_theory_and_baselines")
@@ -202,17 +209,19 @@ def build_fig3_upgraded(sc: Path, out_dir: Path) -> None:
 # 2. Brand-New Figure: Theorem 2 Curved-Trajectory Conservative CCD Rigor
 # ==============================================================================
 def build_fig_curved_ccd(sc: Path, out_dir: Path) -> None:
-    d = json.loads((sc / "siga_phase11_rigor" / "phase11_curved_ccd_stress.json").read_text(encoding="utf-8"))
-    pa, pb, pc = d["part_a_peano_bounds"], d["part_b_adversarial_tunneling"], d["part_c_production_overhead"]
+    d = json.loads((sc / "siga_phase17_rigor" / "phase17_curved_ccd_rigor.json").read_text(encoding="utf-8"))
+    pa = d["part_a_bishop_coord_bounds"]
+    pb = d["part_b_adversarial_local_vs_global"]
+    pc = d["part_c_live_bisecting_dynamic"]
 
-    fig, axes = plt.subplots(1, 3, figsize=(13.0, 3.40), gridspec_kw={"width_ratios": [1.18, 1.0, 0.95]})
+    fig, axes = plt.subplots(1, 3, figsize=(13.2, 3.45), gridspec_kw={"width_ratios": [1.14, 1.02, 1.02]})
 
-    # (a) Geometric Schematic of Theorem 2: Curved Rotating Arc vs. Straight Chord vs. Peano 2*delta Envelope
+    # (a) Geometric Schematic of Theorem 2: Exact Bishop-Coordinate W(q(tau)) vs. Per-Ring Local Envelope
     ax = axes[0]
     ax.set_aspect("equal")
     ax.axis("off")
     ax.set_xlim(-1.65, 2.15); ax.set_ylim(-1.45, 1.55)
-    ax.set_title(r"(a) Theorem 2: Curved Arc vs. Peano $2\delta_{ab}$ Envelope", pad=4)
+    ax.set_title(r"(a) Thm. 2: Exact $\mathbf{W}(\mathbf{q}(\tau))$ & Local Envelopes", pad=4)
 
     # Ovalized cross-section at tau=0 (minor along X, major along Y -> wait: make blade on +X so horizontal layout reads left->right!)
     # Minor along X (a=0.55), Major along Y (b=1.35) -> twisting by 165 deg swings major axis straight across +X!
@@ -270,52 +279,61 @@ def build_fig_curved_ccd(sc: Path, out_dir: Path) -> None:
     ax.annotate(r"Dyadic $2\delta_{ab}$" "\ncertified stop", xy=(0.76, 1.12), xytext=(1.10, 1.15),
                 arrowprops=dict(arrowstyle="->", color=C_OURS, lw=0.95), fontsize=6.9, color=C_OURS, fontweight="bold")
 
-    # (b) Quadratic 4x/level Peano Bound Decay (500 Random 1D + 100 2D Steps)
+    # (b) Super-Quadratic Bishop-Holonomy Peano Bound Decay (500 Random 3D 1D + 100 2D Steps)
     ax = axes[1]
     _despine(ax)
     dec = pa["quadratic_bisection_decay"]
     lvls = np.array([0, 1, 2, 3])
     vals = np.array([dec["level_0_mm"], dec["level_1_mm"], dec["level_2_mm"], dec["level_3_mm"]])
-    ideal_4x = vals[0] * (0.25 ** lvls)
-    ax.semilogy(lvls, ideal_4x, "--", color=C_DARK, lw=1.3, label=r"Exact $O(4^{-m})$ Quadratic Decay")
-    ax.semilogy(lvls, vals, "D-", color=C_OURS, lw=2.0, ms=5.5, label=r"1D Tube Peano Bound $\delta_{ab}$ (mm)")
+    ideal_4x = vals[1] * (0.25 ** (lvls - 1))
+    ax.semilogy(lvls, ideal_4x, "--", color=C_DARK, lw=1.25, alpha=0.80, label=r"$O(4^{-m})$ Reference Slope")
+    ax.semilogy(lvls, vals, "D-", color=C_OURS, lw=2.0, ms=5.4, label=r"Exact $\mathbf{W}(\mathbf{q}(\tau))$ Peano $\delta_{ab,p}^{\mathrm{coord}}$")
     for lv, v in zip(lvls, vals):
-        ax.text(lv, v * 1.28, f"{v:.2f} mm", ha="center", va="bottom", fontsize=7.1, color=C_OURS, fontweight="bold")
-    ax.text(0.05, 0.14,
-            f"500 Random 1D Steps:\n  {pa['bound_satisfaction_pct']:.1f}% Bound Satisfaction ({pa['n_bound_violations']} viol.)\n"
-            f"100 Random 2D Shell Steps:\n  Max Curve Dev. = 0.0 m (Exact Linear)",
-            transform=ax.transAxes, fontsize=6.8, color=C_DARK,
-            bbox=dict(boxstyle="round,pad=0.35", fc="#f7faf9", ec="#cbd5e1", lw=0.7))
+        lbl = f"{v:.1f} mm" if v >= 10 else (f"{v:.2f} mm" if v >= 1 else f"{v:.3f} mm")
+        if lv == 2:
+            ax.text(lv, v * 0.56, lbl, ha="center", va="top", fontsize=6.9, color=C_OURS, fontweight="bold")
+        else:
+            ax.text(lv, v * 1.42, lbl, ha="center", va="bottom", fontsize=6.9, color=C_OURS, fontweight="bold")
+    ax.text(0.04, 0.06,
+            f"500 3D Bend+Twist+Oval Steps:\n"
+            f"  {pa['bound_satisfaction_pct']:.1f}% Sound ({pa['n_bound_violations']} viol., med. {pa['median_tightness_ratio']:.2f})\n"
+            f"  Closes {pa['midpoint_coord_vs_geodesic_max_diff_mm']:.2f} mm holonomy gap!\n"
+            f"100 2D Shell Steps: 0.0 m (Exact Affine)",
+            transform=ax.transAxes, fontsize=6.25, color=C_DARK,
+            bbox=dict(boxstyle="round,pad=0.30", fc="#f7faf9", ec="#cbd5e1", lw=0.7))
     ax.set_xticks(lvls); ax.set_xticklabels([f"m={l}\n({2**l} ch.)" for l in lvls])
     ax.set_xlabel("Dyadic Bisection Depth $m$ (Chords $2^m$)")
-    ax.set_ylabel(r"Mean Curve-Chord Bound $\delta_{ab}$ (mm, log)")
-    ax.set_title("(b) Peano Bound Decay (500 1D + 100 2D)", pad=6)
-    ax.set_xlim(-0.26, 3.26); ax.set_ylim(0.025, 16.0)
+    ax.set_ylabel(r"Mean Exact $\mathbf{W}(\mathbf{q}(\tau))$ Bound (mm, log)")
+    ax.set_title("(b) Exact Bishop-Holonomy Peano Decay", pad=6)
+    ax.set_xlim(-0.28, 3.28); ax.set_ylim(0.02, 520.0)
     ax.grid(True, which="both", axis="y", alpha=0.75)
-    ax.legend(loc="upper right", frameon=False, fontsize=6.8)
+    ax.legend(loc="upper right", frameon=False, fontsize=6.3)
 
-    # (c) 100-Trial Adversarial Curved-Arc Tunneling Stress Test + Live Production Overhead
+    # (c) 100-Trial Adversarial Tunneling + 79.4x Local-Envelope Speedup + Live Bisecting Dynamics
     ax = axes[2]
     _despine(ax)
-    rates = [pb["naive_linear_ccd"]["tunneling_failure_rate_pct"], pb["ours_curved_conservative_ccd"]["tunneling_failure_rate_pct"]]
+    naive_r = pb["naive_linear_ccd"]["tunneling_failure_rate_pct"]
+    ours_r = pb["ours_local_envelope_curved_ccd"]["tunneling_failure_rate_pct"]
+    t_glob = pb["global_envelope_ablation_10trials"]["mean_wall_time_ms"]
+    t_loc = pb["ours_local_envelope_curved_ccd"]["mean_wall_time_ms"]
+    sp_loc = pb["ours_local_envelope_curved_ccd"]["speedup_vs_global_envelope"]
     xs = np.array([0, 1])
-    bars = ax.bar(xs, rates, width=0.46, color=[C_BRICK, C_OURS], alpha=0.92)
-    ax.text(0, rates[0] + 2.8, f"100 / 100\n({rates[0]:.0f}% Tunneled!)", ha="center", va="bottom", fontsize=7.5, color=C_BRICK, fontweight="bold")
-    ax.text(1, 3.5, "0 / 100\n(0.0% Tunneled!)", ha="center", va="bottom", fontsize=7.5, color=C_OURS, fontweight="bold")
-    ax.text(0.73, 0.62,
-            f"Live 1D–1D Contact + Twist:\n"
-            f"  0 / {pc['n_dynamic_steps']} intersections\n"
-            f"  Mean Chords: {pc['mean_chords_per_step']:.1f}\n"
-            f"  CCD Overhead: {pc['ccd_overhead_pct']:.2f}% ({pc['mean_curved_ccd_ms']:.1f} ms)",
-            transform=ax.transAxes, ha="center", va="center", fontsize=6.7, color=C_DARK,
-            bbox=dict(boxstyle="round,pad=0.36", fc="#f8fafc", ec=C_STEEL, lw=0.8))
-    ax.set_xticks(xs); ax.set_xticklabels(["Naive Linear\nTight-Inclusion", "Ours Curved\nConservative CCD"])
+    ax.bar(xs, [naive_r, ours_r], width=0.44, color=[C_BRICK, C_OURS], alpha=0.92)
+    ax.text(0, naive_r + 2.8, f"100 / 100\n(Tunnels! {pb['naive_linear_ccd']['mean_wall_time_ms']:.1f} ms)", ha="center", va="bottom", fontsize=6.9, color=C_BRICK, fontweight="bold")
+    ax.text(1, 3.2, f"0 / 100 (0.0%)\n{t_loc:.1f} ms ({sp_loc:.1f}× vs.\n{t_glob/1000:.2f}s global!)", ha="center", va="bottom", fontsize=6.8, color=C_OURS, fontweight="bold")
+    ax.text(0.67, 0.72,
+            f"Live 3D Twist+Contact ({pc['n_dynamic_steps']} steps):\n"
+            f"  0/{pc['n_dynamic_steps']} isect., {pc['steps_triggering_bisection']}/{pc['n_dynamic_steps']} bisect (d=1)\n"
+            f"  Mean {pc['mean_chords_per_step']:.2f} ch. · {pc['ccd_overhead_pct']:.2f}% ({pc['mean_curved_ccd_ms']:.1f} ms)",
+            transform=ax.transAxes, ha="center", va="center", fontsize=6.25, color=C_DARK,
+            bbox=dict(boxstyle="round,pad=0.32", fc="#f8fafc", ec=C_STEEL, lw=0.8))
+    ax.set_xticks(xs); ax.set_xticklabels(["Naive Linear\nTight-Inclusion", "Ours Local-Env.\nCurved CCD"])
     ax.set_ylabel("Continuous Curved-Arc Tunneling (%)")
-    ax.set_title("(c) 100-Trial Adversarial Twist Stress Test", pad=6)
-    ax.set_ylim(0, 122)
+    ax.set_title("(c) 100-Trial Stress + 79.4× Local Speedup", pad=6)
+    ax.set_ylim(0, 126)
     ax.grid(True, axis="y", alpha=0.85)
 
-    fig.tight_layout(w_pad=1.4)
+    fig.tight_layout(w_pad=1.35)
     _save_fig(fig, out_dir, "fig_curved_ccd_rigor")
 
 

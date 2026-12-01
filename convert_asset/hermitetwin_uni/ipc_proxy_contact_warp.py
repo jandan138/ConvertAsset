@@ -95,7 +95,9 @@ def evaluate_rod_on_3olive_barb_contact(
     """Evaluate exact IPC-Barrier inner-bore contact between a 1D Brazier-Hermite tube and a 3-olive glass barb.
 
     At every Gauss point s within the seated barb zone [seat_start, seat_end]:
-      bore_clearance d(s) = r_in * (1 + alpha0(s)) - (r_barb(s) + r_radial_eccentricity(s)) > 0
+      bore_clearance d(s) = r_in * (1 + alpha0(s) - zeta(s)) - (r_barb(s) + r_radial_eccentricity(s)) > 0
+    where zeta(s) = sqrt(alpha2(s)^2 + beta2(s)^2 + eps_z) accounts for the exact Brazier minor-axis
+    inward contraction so curved or ovalized tube exits cannot penetrate the rigid glass barb!
     Returns (barrier_energy, grad_q, H_q_psd, diagnostics) with exact analytical J_W^T H_IPC J_W pullback!
     """
     q_arr = np.asarray(q, dtype=np.float64).reshape(mesh.n_nodes, DOFS_PER_ROD_NODE)
@@ -114,6 +116,7 @@ def evaluate_rod_on_3olive_barb_contact(
     total_radial_n = 0.0
     min_d = 1e9
     max_a0 = 0.0
+    eps_z = 1.0e-10
 
     for e in range(mesh.n_elems):
         b0 = e * DOFS_PER_ROD_NODE
@@ -121,6 +124,8 @@ def evaluate_rod_on_3olive_barb_contact(
         x0, t0 = q_arr[e, 0:3], q_arr[e, 3:6]
         x1, t1 = q_arr[e + 1, 0:3], q_arr[e + 1, 3:6]
         a0_0, a0_1 = q_arr[e, 7], q_arr[e + 1, 7]
+        a2_0, a2_1 = q_arr[e, 8], q_arr[e + 1, 8]
+        b2_0, b2_1 = q_arr[e, 9], q_arr[e + 1, 9]
 
         for qi in range(len(mesh.quad_xi)):
             xi = float(mesh.quad_xi[qi])
@@ -133,14 +138,22 @@ def evaluate_rod_on_3olive_barb_contact(
                 continue
 
             r_barb = float(barb_geom.radius_at_s(s_ax))
+            # Exact axial olive-profile slope dr_barb / ds via centered difference inside seated zone
+            h_s = 1.0e-6
+            s_lo = max(barb_geom.seat_start_s_m, s_ax - h_s)
+            s_hi = min(barb_geom.seat_end_s_m, s_ax + h_s)
+            dr_barb_ds = (float(barb_geom.radius_at_s(s_hi)) - float(barb_geom.radius_at_s(s_lo))) / max(s_hi - s_lo, 1e-12)
             a0 = (1.0 - xi) * a0_0 + xi * a0_1
+            a2 = (1.0 - xi) * a2_0 + xi * a2_1
+            b2 = (1.0 - xi) * b2_0 + xi * b2_1
+            zeta_s = math.sqrt(a2 * a2 + b2 * b2 + eps_z)
             max_a0 = max(max_a0, a0)
 
             # Transverse eccentricity of centerline off barb axis
             r_perp = P_perp @ rel
             ecc = math.sqrt(float(np.dot(r_perp, r_perp)) + 1e-12)
-            # Clear radial gap between stretched inner bore and olive profile
-            d = r_in0 * (1.0 + a0) - (r_barb + ecc)
+            # Clear radial gap between ovalized/expanded inner bore minor radius and olive profile
+            d = r_in0 * (1.0 + a0 - zeta_s) - (r_barb + ecc)
             min_d = min(min_d, d)
 
             # Exact IPC barrier weighted by arc-length quadrature w_ds
@@ -152,22 +165,30 @@ def evaluate_rod_on_3olive_barb_contact(
             # Normal contact force magnitude contributed by this quadrature slice: f_n = -gb > 0
             total_radial_n += max(0.0, -gb)
 
-            # Exact Jacobian row J_d = dd / dq (non-zero on [x0, t0, x1, t1, a0_0, a0_1])
-            n_ecc = -r_perp / ecc  # dd / d(x_s) = -r_perp / ||r_perp||
+            # Exact Jacobian row J_d = dd / dq (including radial eccentricity, axial olive slope, hoop a0, and ovalization -zeta!)
+            n_ecc = -r_perp / ecc - dr_barb_ds * u_ax  # exact dd / d(x_s)
+            dd_da2 = -r_in0 * (a2 / zeta_s)
+            dd_db2 = -r_in0 * (b2 / zeta_s)
             idx_loc = [
                 b0 + 0, b0 + 1, b0 + 2,
                 b0 + 3, b0 + 4, b0 + 5,
                 b1 + 0, b1 + 1, b1 + 2,
                 b1 + 3, b1 + 4, b1 + 5,
                 b0 + 7, b1 + 7,
+                b0 + 8, b1 + 8,
+                b0 + 9, b1 + 9,
             ]
-            j_row = np.zeros(14, dtype=np.float64)
+            j_row = np.zeros(18, dtype=np.float64)
             j_row[0:3] = hv[0] * n_ecc
             j_row[3:6] = (ds * hv[1]) * n_ecc
             j_row[6:9] = hv[2] * n_ecc
             j_row[9:12] = (ds * hv[3]) * n_ecc
             j_row[12] = (1.0 - xi) * r_in0
             j_row[13] = xi * r_in0
+            j_row[14] = (1.0 - xi) * dd_da2
+            j_row[15] = xi * dd_da2
+            j_row[16] = (1.0 - xi) * dd_db2
+            j_row[17] = xi * dd_db2
 
             g_tot[idx_loc] += gb * j_row
             H_tot[np.ix_(idx_loc, idx_loc)] += hb * np.outer(j_row, j_row)
@@ -314,9 +335,12 @@ def conservative_ccd_max_step_1d_barb(
                     continue
                 r_b = float(barb_geom.radius_at_s(s_ax))
                 a0 = (1.0 - xi) * qa[e, 7] + xi * qa[e + 1, 7]
+                a2 = (1.0 - xi) * qa[e, 8] + xi * qa[e + 1, 8]
+                b2 = (1.0 - xi) * qa[e, 9] + xi * qa[e + 1, 9]
+                zeta_s = math.sqrt(a2 * a2 + b2 * b2 + 1.0e-10)
                 r_p = P_perp @ rel
                 ecc = math.sqrt(float(np.dot(r_p, r_p)) + 1e-12)
-                md = min(md, r_in0 * (1.0 + a0) - (r_b + ecc))
+                md = min(md, r_in0 * (1.0 + a0 - zeta_s) - (r_b + ecc))
         return md
 
     eta = 1.0

@@ -198,14 +198,14 @@ def build_figS1(sc: Path, out_dir: Path) -> None:
             fig_dir / "fig2_2_barb_cutaway_white.png",
             "(c) Proxy IPC & Curved CCD",
             r"$\mathbf{H}_{\mathrm{IPC}}^{\mathrm{GN}} = \mathbf{J}_W^\top \mathbf{H}_V^{\mathrm{PSD}} \mathbf{J}_W$",
-            "Eqs. (S9)–(S17)",
+            "Eqs. (S9)–(S18)",
             C_AMBER,
         ),
         (
             fig_dir / "fig2_3_aniso_3dgs_white.png",
             r"(d) Aniso. $C^1$-3DGS & Adjoint",
             r"$\nabla_{\boldsymbol{\theta}}\mathcal{L} = \boldsymbol{\lambda}^\top \partial_{\boldsymbol{\theta}}\mathbf{g}$",
-            "Eq. (S18) & Alg. 2",
+            "Eq. (S19) & Alg. 2",
             C_BRICK,
         ),
     ]
@@ -256,7 +256,7 @@ def build_figS2(sc: Path, out_dir: Path) -> None:
             C_OURS,
         ),
         (
-            "Hero 2 · Tight 1D–1D Reef Knot",
+            "Hero 4 · Interlocking Dual-Tube Clasp",
             "420 DOFs · 61.1% pinch ovalization · 0/64 isect.",
             reels / "hero2_frames",
             [0, 16, 32, 48, 63],
@@ -654,7 +654,7 @@ def build_figS6(sc: Path, out_dir: Path) -> None:
         ov.text(right_m, y_hdr - 0.008, ep_stat, ha="right", va="center", fontsize=8.0, color=C_MUTED)
 
     ov.text(0.50, 0.008,
-            r"All 4 episodes captured on calibrated 3-camera Intel RealSense D455 (Camera 0 projection). Green overlay: Ours $C^1$ HermiteTwin-Uni (130–588 DOFs). Cyan overlay: PhysTwin official rollout (3,744–16,470 DOFs).",
+            r"All 4 episodes captured on calibrated 3-camera Intel RealSense D455 (Camera 0 projection). Green overlay: Ours $C^1$ HermiteIPC (130–588 DOFs). Cyan overlay: PhysTwin official rollout (3,744–16,470 DOFs).",
             ha="center", va="bottom", fontsize=7.6, color=C_MUTED, style="italic")
 
     _save_fig(fig, out_dir, "figS6_phystwin_4x4_real_gallery")
