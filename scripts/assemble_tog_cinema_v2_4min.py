@@ -21,6 +21,7 @@ Visual & Narrative Structure (~240s = 4m 00s, 1920x1080 @ 24 fps, 48 kHz Pure Ac
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import math
 from pathlib import Path
@@ -77,9 +78,10 @@ def _make_tog_title_card(
         dr.text((140, y_title + 162), meta_line, fill=(100, 116, 139), font=f_meta)
 
         n_p = len(strip_imgs)
-        gap, margin = 24, 140
+        gap = 20 if n_p >= 5 else 24
+        margin = 110 if n_p >= 5 else 140
         pw = (W - 2 * margin - (n_p - 1) * gap) // n_p
-        ph = int(round(pw * 0.78))
+        ph = int(round(pw * (0.86 if n_p >= 5 else 0.78)))
         py = 442
         for i, arr in enumerate(strip_imgs):
             px = margin + i * (pw + gap)
@@ -156,104 +158,35 @@ def assemble_cinema_v2_4min(scratch: Path, pkg_dir: Path, *, fps: int = 24) -> d
     p9 = scratch / "siga_phase9_tog"
     wr = p9 / "white_reels"
     plates = p9 / "plates_4k"
-    nar_dir = scratch / "siga_phase10_tog_package" / "narration_v2"
+    nar_dir = scratch / "siga_phase10_tog_package" / "narration_v3"
     manifest = json.loads((nar_dir / "narration_v2_manifest.json").read_text(encoding="utf-8"))
 
     def _nf(key: str, pad_s: float = 1.15) -> int:
         return int(round((float(manifest[key]["duration_s"]) + pad_s) * fps))
 
-    # Neutral ACM TOG Opening & Closing Cards (using upgraded brass-grommet Hero 5!)
+    # Neutral ACM TOG Opening & Closing Cards (5-panel white-studio showcase matching Paper Fig. 1!)
+    knot_plate = _composite_rgba_on_white(
+        scratch / "siga_phase17_rigor" / "hero_overhand_knot_tight_tog_alpha.png", 1600, 1040
+    )
     strip_imgs = [
-        np.asarray(Image.open(plates / f"{s}_tog_white_4k.png").convert("RGB"))
-        for s in ("hero6", "hero1", "hero5", "coltraro_fold")
+        np.asarray(Image.open(plates / "hero6_tog_white_4k.png").convert("RGB")),
+        np.asarray(Image.open(plates / "hero1_tog_white_4k.png").convert("RGB")),
+        knot_plate,
+        np.asarray(Image.open(plates / "hero5_tog_white_4k.png").convert("RGB")),
+        np.asarray(Image.open(plates / "coltraro_fold_tog_white_4k.png").convert("RGB")),
     ]
     intro_fr = _make_tog_title_card(
-        "HermiteTwin-Uni",
-        "Unified C¹-Hermite Continuum Mechanics & Differentiable 3DGS for Hollow Rods and Thin Shells",
-        "1D Cosserat–Brazier Hollow Tubes   ·   2D Tension-Field Kirchhoff–Love Shells   ·   Tight-Inclusion IPC   ·   Real-to-Sim",
+        "HermiteIPC",
+        "Unified C¹-Hermite Continuum Mechanics and Curved-Trajectory IPC for Hollow Tubes and Thin Shells",
+        "1D Cosserat–Brazier Hollow Tubes   ·   2D Pipkin–Steigmann Shells   ·   Exact Bishop-Holonomy Curved IPC   ·   Real-to-Sim",
         strip_imgs=strip_imgs,
     )
     outro_fr = _make_tog_title_card(
-        "HermiteTwin-Uni",
-        "24–160× Fewer DOFs · Exact Brazier Kinking (1.8–2.6%) · Zero-Penetration Contact · Real-World Validated",
-        "Complete Analytical Derivations, Algorithms & GPU Ablations Provided in the Technical Supplemental PDF",
+        "HermiteIPC",
+        "0.23% Brazier Critical Moment · 22.8–61.2× Same-GPU ELBOW31 · 0/100 Curved-CCD Tunneling",
+        "24–160× Fewer DOFs   ·   Real-World Validated   ·   53/53 Verified GPU Tests in Technical Supplement & Code Archive",
         strip_imgs=None,
     )
-
-    col_cache = np.load(scratch / "siga_phase8" / "coltraro_cycles_cache.npz")
-    f_c0, f_c1 = float(col_cache["fold_rmse_c0"]), float(col_cache["fold_rmse_c1"])
-    t_c0, t_c1 = float(col_cache["twist_rmse_c0"]), float(col_cache["twist_rmse_c1"])
-
-    # Chapter 02: 30s Animated 3D Method Walkthrough (split evenly into 3 live 3D Cycles reels!)
-    n_m = _nf("02_method_3d", 1.2)
-    n_m1 = n_m // 3
-    n_m2 = n_m // 3
-    n_m3 = n_m - n_m1 - n_m2
-    m1_f = _load_rgba_dir_paced(wr / "method_1_tube_modes_frames", n_m1, hold_end=10)
-    m2_f = _load_rgba_dir_paced(wr / "method_2_barb_cutaway_frames", n_m2, hold_end=14)
-    m3_f = _load_rgba_dir_paced(wr / "method_3_aniso_3dgs_frames", n_m3, hold_end=14)
-    dec_method: list[np.ndarray] = []
-    for fr in m1_f:
-        dec_method.append(_draw_minimal_tog_overlay(
-            fr,
-            section_tag="1 · Method Overview · 1D Cosserat–Brazier Cross-Section Modes",
-            right_meta="10 DOFs / Node (x, t, θ, α₀, α₂, β₂)",
-            caption_cols=[(0.50, "Circular Rest  →  Radial Hoop Stretch (α₀ > 0)  →  Brazier Flattening (α₂, β₂)", (30, 41, 59))],
-            subtitle_line="Each hollow-rod node carries analytical hoop expansion and quadrupole Brazier ovalization on a C¹ Hermite centerline.",
-        ))
-    for fr in m2_f:
-        dec_method.append(_draw_minimal_tog_overlay(
-            fr,
-            section_tag="1 · Method Overview · Nonlinear Proxy Pullback & Inner-Bore IPC",
-            right_meta="H = H_int + J_Wᵀ H_IPC J_W · d(V) > 0",
-            caption_cols=[(0.26, "Crystal 3-Olive Glass Barb", (71, 85, 105)), (0.52, "Emerald IPC Clearance Gap d(V) > 0", (5, 122, 85)), (0.78, "Expanded Hose Wall", (180, 62, 18))],
-            subtitle_line="Exact nonlinear proxy Jacobians pull tight-inclusion IPC contact onto C¹ coordinates, guaranteeing positive bore clearance over every olive.",
-        ))
-    for fr in m3_f:
-        dec_method.append(_draw_minimal_tog_overlay(
-            fr,
-            section_tag="1 · Method Overview · Deformation-Gradient Anisotropic C¹-3DGS",
-            right_meta="Σ_k = F_k Σ₀ F_kᵀ",
-            caption_cols=[(0.30, "Ours: Anisotropic Ellipsoids Track Curved Wall", (5, 122, 85)), (0.72, "Baseline: Isotropic Spheres Bloat Silhouette", (185, 28, 28))],
-            subtitle_line="3D Gaussians deform analytically through the local C¹ surface Jacobian, hugging severe Brazier kinks without isotropic bloat.",
-        ))
-
-    # Chapter 03: Brazier Wide -> Dynamic Macro Kink Cut-In!
-    n_03 = _nf("03_brazier_macro", 1.2)
-    n_03w = int(round(n_03 * 0.58))
-    n_03m = n_03 - n_03w
-    b_wide = _load_rgba_dir_paced(wr / "hero1_frames", n_03w, slowmo_window=(0.35, 0.65), hold_end=10)
-    b_mac = _load_rgba_dir_paced(wr / "hero1_kink_macro_frames", n_03m, slowmo_window=(0.30, 0.65), hold_end=14)
-    dec_03 = [
-        _draw_minimal_tog_overlay(
-            fr, section_tag="2 · Exact Brazier (1927) Kinking", right_meta="2.59% M_crit Error vs. +102.8% DER",
-            caption_cols=[(0.24, "Ours C¹-Brazier (250 DOFs)", (180, 62, 18)), (0.50, "3D Tet FEM (5,328 DOFs)", (28, 92, 168)), (0.76, "Classic DER (Rigid Section)", (85, 96, 112))],
-            subtitle_line="Our 250-DOF C¹ rod matches Brazier's analytical critical moment within 2.59%, rivaling a 5,328-DOF 3D finite element mesh.",
-        ) for fr in b_wide
-    ] + [
-        _draw_minimal_tog_overlay(
-            fr, section_tag="2 · Brazier Kink · Native Macro Close-Up", right_meta="60.6% Peak Ovalization → Elastic Rebound",
-            subtitle_line="In close-up macro view, the hollow wall smoothly collapses to 60.6% ovalization at the kink apex before snapping back elastically.",
-        ) for fr in b_mac
-    ]
-
-    # Chapter 07: Full Borosilicate Condenser Bench Wide -> Dynamic Macro 3-Olive Barb Cut-In!
-    n_07 = _nf("07_lab_bench_macro", 1.1)
-    n_07w = int(round(n_07 * 0.56))
-    n_07m = n_07 - n_07w
-    h6_wide = _load_rgba_dir_paced(wr / "hero6_frames", n_07w, hold_end=10)
-    h6_mac = _load_rgba_dir_paced(wr / "hero6_barb_macro_frames", n_07m, slowmo_window=(0.45, 0.85), hold_end=14)
-    dec_07 = [
-        _draw_minimal_tog_overlay(
-            fr, section_tag="4 · Full Borosilicate Liebig Condenser Bench", right_meta="Dual 3-Olive Barbs · 420 DOFs · 0 Hits",
-            subtitle_line="Scaling to a complete borosilicate condenser bench, dual braided cooling hoses expand +68.1% onto both glass barbs.",
-        ) for fr in h6_wide
-    ] + [
-        _draw_minimal_tog_overlay(
-            fr, section_tag="4 · 3-Olive Glass Barb · Native Macro Close-Up", right_meta="+68.1% Hoop · +0.002 mm Min Clearance",
-            subtitle_line="Macro inspection confirms smooth cuff dilation over each glass olive with strictly positive 2 μm minimum bore clearance.",
-        ) for fr in h6_mac
-    ]
 
     # Helper for standard 2-cue timed chapters
     def _dec_2cue(frames: list[np.ndarray], sec: str, rm: str, cols, cues: list[str]) -> list[np.ndarray]:
@@ -263,108 +196,245 @@ def assemble_cinema_v2_4min(scratch: Path, pkg_dir: Path, *, fps: int = 24) -> d
             for i, fr in enumerate(frames)
         ]
 
-    # Chapter 11: Coltraro Twist + LIVE MOVING BV17 Real Lab Distillation Video!
-    n_11 = _nf("11_twist_and_lab", 1.1)
-    n_11t = int(round(n_11 * 0.48))
-    n_11l = n_11 - n_11t
-    tw_f = _load_rgba_dir_paced(wr / "coltraro_twist_frames", n_11t, hold_end=12)
-    bv_f = _load_live_bv17_distillation_clip(scratch / "siga_phase4" / "demo5_real_video_bv17_sysid_zeroshot.png", n_11l)
-    dec_11 = [
-        _draw_minimal_tog_overlay(
-            fr, section_tag="7 · Coltraro (IJRR 2025) · Zero-Shot ±50° 3D Twist (Denim)", right_meta="Wins 3/4 Real Fabrics",
-            caption_cols=[(0.21, "Real 120 Hz MoCap (GT)", (28, 92, 168)), (0.50, f"Grinspun C⁰ ({t_c0:.1f} mm)", (185, 28, 28)), (0.80, f"Ours C¹ ({t_c1:.1f} mm)", (5, 122, 85))],
-            subtitle_line="The same high-curvature advantage holds on zero-shot ±50° 3D torsional twists across real woven textiles.",
-        ) for fr in tw_f
-    ] + [
-        _draw_minimal_tog_overlay(
-            fr, section_tag="7 · Real Chemistry Distillation Video · Unseen Outlet Hose Zero-Shot", right_meta="0.855 IoU · 4.23 mm RMSE",
-            caption_cols=[(0.28, "Live Real Monocular Video", (51, 65, 85)), (0.72, "Train Inlet (0.848) & Unseen Outlet Zero-Shot (0.855 IoU)", (5, 122, 85))],
-            subtitle_line="Silicone stiffness identified from the right inlet hose generalizes zero-shot to the unseen left outlet hose at 0.855 IoU.",
-        ) for fr in bv_f
-    ]
+    # Lazy chapter builders so ONLY ONE chapter resides in RAM at a time (< 6 GB peak RAM instead of 52 GB!).
+    def _build_02() -> list[np.ndarray]:
+        n_m = _nf("02_method_3d", 1.2)
+        n_m1 = int(round(n_m * 0.30))
+        n_m2 = int(round(n_m * 0.38))
+        n_m3 = n_m - n_m1 - n_m2
+        out_m: list[np.ndarray] = []
+        m1_f = _load_rgba_dir_paced(wr / "method_1_tube_modes_frames", n_m1, hold_end=10)
+        for fr in m1_f:
+            out_m.append(_draw_minimal_tog_overlay(
+                fr,
+                section_tag="1 · Method Overview · 1D Cosserat–Brazier Cross-Section Modes",
+                right_meta="10 DOFs / Node (x, t, θ, α₀, α₂, β₂)",
+                caption_cols=[(0.50, "Circular Rest  →  Radial Hoop Stretch (α₀ > 0)  →  Brazier Flattening (α₂, β₂)", (30, 41, 59))],
+                subtitle_line="Each hollow-rod node carries analytical hoop expansion and quadrupole Brazier ovalization on a C¹ Hermite centerline.",
+            ))
+        del m1_f
+        m2_f = _load_rgba_dir_paced(wr / "method_2_barb_cutaway_frames", n_m2, hold_end=14)
+        for i, fr in enumerate(m2_f):
+            sub2 = (
+                "Closed-form Fuller–Bishop holonomy bounds certify exact coordinate trajectories W(q(τ)) with per-ring local envelopes."
+                if i < len(m2_f) // 2
+                else "Adversarial curved-arc tunneling drops from 100/100 to 0/100 in 55.3 ms — 79.4× faster than global envelopes."
+            )
+            out_m.append(_draw_minimal_tog_overlay(
+                fr,
+                section_tag="1 · Method Overview · Bishop-Holonomy Local-Envelope Curved IPC",
+                right_meta="SPD Gauss–Newton Pullback · 0/100 Tunneling (55.3 ms)",
+                caption_cols=[(0.26, "Crystal 3-Olive Glass Barb", (71, 85, 105)), (0.52, "Emerald IPC Clearance Gap d(V) > 0", (5, 122, 85)), (0.78, "Expanded Hose Wall", (180, 62, 18))],
+                subtitle_line=sub2,
+            ))
+        del m2_f
+        m3_f = _load_rgba_dir_paced(wr / "method_3_aniso_3dgs_frames", n_m3, hold_end=14)
+        for fr in m3_f:
+            out_m.append(_draw_minimal_tog_overlay(
+                fr,
+                section_tag="1 · Method Overview · Deformation-Gradient Anisotropic C¹-3DGS",
+                right_meta="Σ = F Σ₀ Fᵀ",
+                caption_cols=[(0.30, "Ours: Anisotropic Ellipsoids Track Curved Wall", (5, 122, 85)), (0.72, "Baseline: Isotropic Spheres Bloat Silhouette", (185, 28, 28))],
+                subtitle_line="3D Gaussians deform analytically through the local C¹ surface Jacobian, hugging severe Brazier kinks without isotropic bloat.",
+            ))
+        del m3_f
+        return out_m
 
-    decorated: list[tuple[str, list[np.ndarray]]] = [
-        ("01_intro", [intro_fr] * _nf("01_intro", 1.0)),
-        ("02_method_3d", dec_method),
-        ("03_brazier_macro", dec_03),
-        (
-            "04_knot",
-            _dec_2cue(
-                _load_rgba_dir_paced(wr / "hero2_frames", _nf("04_knot", 1.1), slowmo_window=(0.55, 0.85), hold_end=18, zoom_peak=1.10),
-                "3 · Tight-Inclusion IPC 1D–1D Contact", "Tight Reef Knot · 420 DOFs · 61.1% Pinch · 0 Hits", None,
-                [
-                    "Pulling Tight-Inclusion CCD back onto C¹ coordinates allows two hollow tubes to tighten into an interlocking reef knot.",
-                    "Contact pressure drives 61.1% cross-sectional pinch flattening with strictly zero interpenetration across all frames.",
-                ],
-            ),
-        ),
+    def _build_03() -> list[np.ndarray]:
+        n_03 = _nf("03_brazier_macro", 1.2)
+        n_03w = int(round(n_03 * 0.60))
+        n_03m = n_03 - n_03w
+        b_wide = _load_rgba_dir_paced(wr / "hero1_frames", n_03w, slowmo_window=(0.35, 0.65), hold_end=10)
+        res = [
+            _draw_minimal_tog_overlay(
+                fr,
+                section_tag="2 · Exact Zero-Bias Brazier (1927) Kinking",
+                right_meta="0.23% Critical Moment · 22.8–61.2× Faster Same-GPU ELBOW31",
+                caption_cols=[(0.24, "Ours C¹-Brazier (250 DOFs)", (180, 62, 18)), (0.50, "3D Tet FEM (5,328 DOFs)", (28, 92, 168)), (0.76, "Classic DER (+76.6% Bias)", (85, 96, 112))],
+                subtitle_line=(
+                    "Piecewise-C¹ spectral bending matches Brazier's exact critical moment within 0.23% at 210 DOFs (vs. +76.6% DER & +103.0% 3D FEM)."
+                    if i < len(b_wide) // 2
+                    else "Runs 22.8–61.2× faster than same-GPU ELBOW31-style pipes without inner-wall inversion, capturing real Nomura post-buckling drops (-52.2% vs. -46.2%)."
+                ),
+            ) for i, fr in enumerate(b_wide)
+        ]
+        del b_wide
+        b_mac = _load_rgba_dir_paced(wr / "hero1_kink_macro_frames", n_03m, slowmo_window=(0.30, 0.65), hold_end=14)
+        res.extend(
+            _draw_minimal_tog_overlay(
+                fr,
+                section_tag="2 · Brazier Kink · Native Macro Close-Up",
+                right_meta="60.6% Peak Ovalization → 0.5% Elastic Rebound",
+                subtitle_line="In macro close-up, the hollow wall smoothly collapses to 60.6% ovalization at the kink apex before rebounding elastically.",
+            ) for fr in b_mac
+        )
+        del b_mac
+        return res
+
+    def _build_04() -> list[np.ndarray]:
+        n_04 = _nf("04_knot", 1.2)
+        n_04a = int(round(n_04 * 0.56))
+        n_04b = n_04 - n_04a
+        kn3_f = _load_rgba_dir_paced(wr / "hero3_overhand_knot_frames", n_04a, slowmo_window=(0.55, 0.88), hold_end=16)
+        res = [
+            _draw_minimal_tog_overlay(
+                fr,
+                section_tag="3 · Hero 3 · True 3-Crossing Single-Tube Overhand Knot",
+                right_meta="270 DOFs · 61.1% Cinch · 65.8% Pinch · 0/56 Hits",
+                caption_cols=[(0.50, "Single Continuous Hollow Tube (Over–Under–Over Self-Contact IPC)", (30, 41, 59))],
+                subtitle_line=(
+                    "Local-envelope curved-trajectory IPC and exact Bishop adjoints enable severe single-tube self-contact tightening."
+                    if i < len(kn3_f) // 2
+                    else "A true 3-crossing overhand knot cinches loop height by 61.1% and reaches 65.8% peak Brazier pinch with 0/56 intersections."
+                ),
+            ) for i, fr in enumerate(kn3_f)
+        ]
+        del kn3_f
+        cl4_f = _load_rgba_dir_paced(wr / "hero2_frames", n_04b, slowmo_window=(0.55, 0.85), hold_end=16, zoom_peak=1.08)
+        res.extend(
+            _draw_minimal_tog_overlay(
+                fr,
+                section_tag="3 · Hero 4 · Interlocking Dual-Tube Clasp (1D–1D IPC)",
+                right_meta="420 DOFs · 61.1% Contact Pinch · 0/64 Hits",
+                subtitle_line="Two hollow elastomeric tubes lock into an interlocking dual-tube clasp at 61.1% contact flattening with strictly zero interpenetration.",
+            ) for fr in cl4_f
+        )
+        del cl4_f
+        return res
+
+    def _build_07() -> list[np.ndarray]:
+        n_07 = _nf("07_lab_bench_macro", 1.1)
+        n_07w = int(round(n_07 * 0.56))
+        n_07m = n_07 - n_07w
+        h6_wide = _load_rgba_dir_paced(wr / "hero6_frames", n_07w, hold_end=10)
+        res = [
+            _draw_minimal_tog_overlay(
+                fr,
+                section_tag="4 · Hero 6 · Full Borosilicate Liebig Condenser Bench",
+                right_meta="Dual 3-Olive Barbs · 420 DOFs · 0/96 Hits",
+                subtitle_line="Scaling to a complete borosilicate condenser bench, dual braided cooling hoses expand +68.1% onto both 3-olive glass barbs.",
+            ) for fr in h6_wide
+        ]
+        del h6_wide
+        h6_mac = _load_rgba_dir_paced(wr / "hero6_barb_macro_frames", n_07m, slowmo_window=(0.45, 0.85), hold_end=14)
+        res.extend(
+            _draw_minimal_tog_overlay(
+                fr,
+                section_tag="4 · 3-Olive Glass Barb · Native Macro Close-Up",
+                right_meta="+68.1% Hoop · +0.002 mm Min Clearance",
+                subtitle_line="Macro inspection confirms smooth cuff dilation over every glass olive with strictly positive 2 μm minimum bore clearance.",
+            ) for fr in h6_mac
+        )
+        del h6_mac
+        return res
+
+    def _build_11() -> list[np.ndarray]:
+        n_11 = _nf("11_twist_and_lab", 1.1)
+        n_11t = int(round(n_11 * 0.50))
+        n_11l = n_11 - n_11t
+        tw_f = _load_rgba_dir_paced(wr / "coltraro_twist_frames", n_11t, hold_end=12)
+        res = [
+            _draw_minimal_tog_overlay(
+                fr,
+                section_tag="7 · Coltraro (IJRR 2025) · Zero-Shot ±50° 3D Twist (Denim)",
+                right_meta="Dominates Same-GPU C⁰ 1×–6× (up to 4.6× Faster)",
+                caption_cols=[(0.21, "Real 120 Hz MoCap (GT)", (28, 92, 168)), (0.50, "Grinspun C⁰ 1×–6× (49.6–51.0 mm)", (185, 28, 28)), (0.80, "Ours C¹ 1×+TF (38.0 mm)", (5, 122, 85))],
+                subtitle_line="Arbitrary-ν Pipkin–Steigmann C¹ shells dominate same-GPU Grinspun C⁰ up to 6× refinement (35.6 vs. 38.4 mm mean; up to 4.6× faster).",
+            ) for fr in tw_f
+        ]
+        del tw_f
+        bv_f = _load_live_bv17_distillation_clip(scratch / "siga_phase4" / "demo5_real_video_bv17_sysid_zeroshot.png", n_11l)
+        res.extend(
+            _draw_minimal_tog_overlay(
+                fr,
+                section_tag="7 · Real Chemistry Distillation Video · Unseen Outlet Hose Zero-Shot",
+                right_meta="0.855 IoU · 4.23 mm RMSE",
+                caption_cols=[(0.28, "Live Real Monocular Video", (51, 65, 85)), (0.72, "Train Inlet (0.848) & Unseen Outlet Zero-Shot (0.855 IoU)", (5, 122, 85))],
+                subtitle_line="Silicone stiffness identified from the right inlet hose generalizes zero-shot to the unseen left outlet hose at 0.855 IoU.",
+            ) for fr in bv_f
+        )
+        del bv_f
+        return res
+
+    chapter_builders = [
+        ("01_intro", lambda: [intro_fr] * _nf("01_intro", 1.0)),
+        ("02_method_3d", _build_02),
+        ("03_brazier_macro", _build_03),
+        ("04_knot", _build_04),
         (
             "05_cloth_pouch",
-            _dec_2cue(
+            lambda: _dec_2cue(
                 _load_rgba_dir_paced(wr / "hero5_frames", _nf("05_cloth_pouch", 1.1), hold_end=16),
-                "3 · Unified 1D–2D Cloth Drawstring & Heavy Payload", "10×10 C¹ Linen + Brass Grommets · 1,742 DOFs · 0 Hits", None,
+                "3 · Hero 5 · Unified 1D–2D Cloth Drawstring & Heavy Payload",
+                "10×10 C¹ Linen + 12 Brass Grommets · 1,742 DOFs · 0/96 Hits",
+                None,
                 [
-                    "Unifying 1D rods and 2D Kirchhoff–Love shells, a 10×10 C¹ woven linen sheet (≈40×40 linear triangles) cinches around a heavy brass sphere.",
-                    "The pouch executes a full dynamic pendulum swing with +2.44 mm minimum payload clearance and zero intersections.",
+                    "Unifying 1D hollow rods and 2D tension-field shells, a 10×10 C¹ linen pouch (≈40×40 triangles) couples via 12 grommet pins to a hollow drawstring.",
+                    "The pouch cinches around a heavy brass sphere and swings dynamically with +2.44 mm minimum clearance and zero intersections.",
                 ],
             ),
         ),
         (
             "06_barb_lock",
-            _dec_2cue(
+            lambda: _dec_2cue(
                 _load_rgba_dir_paced(wr / "hero4_frames", _nf("06_barb_lock", 1.1), slowmo_window=(0.60, 0.88), hold_end=18),
-                "4 · 3-Olive Borosilicate Barb Interference Fit", "110 DOFs (65–160× Fewer than 3D FEM / PhysX 5)",
+                "4 · Hero 2 · 3-Olive Borosilicate Barb Interference Fit",
+                "110 DOFs (17–160× Fewer than 3D FEM / PhysX 5)",
                 [(0.34, "Top: μ = 0.85 Hands-Off Self-Lock (+65.4% Hoop)", (180, 62, 18)), (0.74, "Bottom: μ = 0.0 Elastic Slip-Off", (28, 92, 168))],
                 [
-                    "On a 3-olive borosilicate glass barb, inner-bore radial barriers drive +65.4% hoop expansion and hands-off self-locking at μ = 0.85.",
-                    "Setting friction to zero falsifies sticky artifacts as elastic recoil slides the hose off — matching 3D FEM with 65–160× fewer DOFs.",
+                    "Coaxial inner-bore barriers (Eq. 13, including Brazier inward contraction) drive +65.4% hoop stretch and hands-off self-locking at μ = 0.85.",
+                    "Setting friction to zero falsifies sticky artifacts as elastic recoil slides the hose cleanly off — matching 3D FEM with 17–160× fewer DOFs.",
                 ],
             ),
         ),
-        ("07_lab_bench_macro", dec_07),
+        ("07_lab_bench_macro", _build_07),
         (
             "08_aniso_3dgs",
-            _dec_2cue(
+            lambda: _dec_2cue(
                 _compose_clean_white_hero7_wipe(scratch / "siga_phase6" / "hero_caches" / "hero7_3dgs_kink_ablation.npz", _nf("08_aniso_3dgs", 1.1)),
-                "5 · Deformation-Gradient Anisotropic C¹-3DGS", "+3.42 dB Mean PSNR (+7.07 dB Peak)", None,
+                "5 · Hero 7 · Deformation-Gradient Anisotropic C¹-3DGS",
+                "+3.43 dB Mean (+7.07 dB Peak) · 28.2–29.3 dB Dense · 43.9 FPS Real",
+                None,
                 [
-                    "Across a 72-frame dynamic Brazier kink cycle, analytical deformation-gradient covariances eliminate silhouette staircasing and kink bleed.",
-                    "Anisotropic C¹-3DGS improves photometric fidelity by +3.42 dB mean PSNR and up to +7.07 dB at peak collapse.",
+                    "Across a 72-frame dynamic Brazier kink cycle, analytical deformation-gradient covariances eliminate isotropic staircasing and kink bleed.",
+                    "Improves fidelity by +3.43 dB mean (+7.07 dB peak), reaching 28.2–29.3 dB on large-strain benchmarks and 43.9 FPS on real held-out video.",
                 ],
             ),
         ),
         (
             "09_phystwin",
-            _dec_2cue(
+            lambda: _dec_2cue(
                 _load_clean_white_phystwin(scratch / "siga_phase7" / "phystwin_real_rgb_overlay.mp4", _nf("09_phystwin", 1.1)),
-                "6 · Real-World Validation: PhysTwin (ICCV 2025) 3-Camera RGB-D", "24.2–37.6× Fewer DOFs · Matches L2 & Beats Chamfer",
-                [(0.27, "PhysTwin Official (3,744–16,470 DOFs)", (28, 92, 168)), (0.73, "Ours C¹ Continuum (130–588 DOFs)", (5, 122, 85))],
+                "6 · Real-World Validation: PhysTwin (ICCV 2025) 3-Camera RGB-D",
+                "24.2–37.6× Fewer DOFs · 1.90 mm Mean L2 · Surpasses Chamfer",
+                [(0.27, "PhysTwin Official (3,744–16,470 DOFs)", (28, 92, 168)), (0.73, "Ours C¹ HermiteIPC (130–588 DOFs)", (5, 122, 85))],
                 [
-                    "On PhysTwin 3-camera RGB-D manipulation sequences, our continuum models compress state degrees of freedom by 24–38×.",
-                    "Across both ropes and cloths, HermiteTwin-Uni matches unseen-future L2 within 2 mm and surpasses official Chamfer accuracy.",
+                    "On PhysTwin 3-camera RGB-D manipulation sequences, HermiteIPC compresses state degrees of freedom by 24–38× with zero test leakage.",
+                    "Matches unseen-future L2 within 1.90 mm while surpassing official Chamfer accuracy on both real ropes (7.97 mm) and woven cloths (18.72 mm).",
                 ],
             ),
         ),
         (
             "10_coltraro_fold",
-            _dec_2cue(
+            lambda: _dec_2cue(
                 _load_rgba_dir_paced(wr / "coltraro_fold_frames", _nf("10_coltraro_fold", 1.2), slowmo_window=(0.65, 0.92), hold_end=22),
-                "7 · Coltraro (IJRR 2025) 120 Hz MoCap · Zero-Shot 90° Tabletop Fold", "-23.9% 4-Fabric RMSE vs. C⁰",
-                [(0.20, "Real 120 Hz MoCap (GT)", (28, 92, 168)), (0.50, f"Full-Hessian Grinspun C⁰ ({f_c0:.1f} mm)", (185, 28, 28)), (0.81, f"Ours C¹ Hermite ({f_c1:.1f} mm)", (5, 122, 85))],
+                "7 · Coltraro (IJRR 2025) 120 Hz MoCap · Zero-Shot 90° Tabletop Fold",
+                "-23.8% vs. Coarse 1× C⁰ · 8.5× Fewer DOFs vs. Mid-Edge C⁰",
+                [(0.20, "Real 120 Hz MoCap (GT)", (28, 92, 168)), (0.50, "Grinspun C⁰ 1× (105.6 mm)", (185, 28, 28)), (0.81, "Ours C¹ 1×+TF (56.4 mm)", (5, 122, 85))],
                 [
-                    "On Coltraro's 120 Hz optical cloth MoCap benchmark, stiffness identified solely on gentle hanging sway transfers zero-shot to 90° tabletop folds.",
-                    "While full-Hessian Grinspun C⁰ shells lock into sharp triangular creases (105.6 mm), our C¹ shell cuts 4-fabric error by 23.9%.",
+                    "On 2D bending, our 300-DOF C¹ shell hits 0.31% error — 8.5× fewer DOFs than a zero-bias Consistent Mid-Edge C⁰ shell (2,563 DOFs).",
+                    "On Coltraro 120 Hz real MoCap 90° folds, our C¹ shell avoids coarse triangular hinge locking (56.4 vs. 105.6 mm), cutting 4-fabric error by 23.8%.",
                 ],
             ),
         ),
-        ("11_twist_and_lab", dec_11),
-        ("12_outro", [outro_fr] * _nf("12_outro", 1.4)),
+        ("11_twist_and_lab", _build_11),
+        ("12_outro", lambda: [outro_fr] * _nf("12_outro", 1.4)),
     ]
 
-    # Encode video + exact chapter-aligned 48 kHz stereo narration WAV -> faststart H.264 MP4!
+    # Encode video chapter-by-chapter (low peak RAM!) + exact chapter-aligned 48 kHz stereo narration WAV -> faststart H.264 MP4!
     pkg_dir.mkdir(parents=True, exist_ok=True)
-    tmp_v = pkg_dir / "_tmp_tog_v2_video.mp4"
-    tmp_a = pkg_dir / "_tmp_tog_v2_audio.wav"
+    tmp_v = pkg_dir / "_tmp_tog_v3_video.mp4"
+    tmp_a = pkg_dir / "_tmp_tog_v3_audio.wav"
     cmd_v = [
         str(FFMPEG_BIN), "-y",
         "-f", "rawvideo", "-vcodec", "rawvideo", "-pix_fmt", "rgb24",
@@ -377,42 +447,49 @@ def assemble_cinema_v2_4min(scratch: Path, pkg_dir: Path, *, fps: int = 24) -> d
 
     sr = 48000
     xf = 8
+    n_ch = len(chapter_builders)
     audio_chunks: list[np.ndarray] = []
-    sb_tiles: list[np.ndarray] = []
-    # Capture 12 representative storyboard tiles (3x4 grid covering every major visual highlight!)
     sb_picks = [
         ("01_intro", 0.5),
-        ("02_method_3d", 0.16),
         ("02_method_3d", 0.50),
-        ("02_method_3d", 0.85),
         ("03_brazier_macro", 0.78),
-        ("04_knot", 0.72),
+        ("04_knot", 0.42),   # Hero 3 True 3-Crossing Overhand Knot!
+        ("04_knot", 0.82),   # Hero 4 Interlocking Dual-Tube Clasp!
         ("05_cloth_pouch", 0.55),
         ("07_lab_bench_macro", 0.80),
         ("08_aniso_3dgs", 0.55),
         ("09_phystwin", 0.85),
         ("10_coltraro_fold", 0.75),
         ("11_twist_and_lab", 0.75),
+        ("12_outro", 0.5),
     ]
-    dec_map = dict(decorated)
-    for sk, sf in sb_picks:
-        arr_l = dec_map[sk]
-        sb_tiles.append(arr_l[min(len(arr_l) - 1, int(sf * len(arr_l)))].copy())
+    sb_tiles_map: dict[int, np.ndarray] = {}
 
     total_frames = 0
-    for c_idx, (key, seg) in enumerate(decorated):
-        start_i = xf if c_idx > 0 else 0
-        end_i = len(seg) - xf if c_idx < len(decorated) - 1 else len(seg)
-        seg_out = (end_i - start_i) + (xf if c_idx < len(decorated) - 1 else 0)
-        for fi in range(start_i, end_i):
-            proc.stdin.write(seg[fi].tobytes())
-            total_frames += 1
-        if c_idx < len(decorated) - 1:
-            nxt = decorated[c_idx + 1][1]
+    prev_tail: list[np.ndarray] = []
+    for c_idx, (key, builder) in enumerate(chapter_builders):
+        seg = builder()
+        print(f"  [Encode v3] {c_idx+1:2d}/{n_ch} {key}: {len(seg)} frames...", flush=True)
+        for p_idx, (sk, sf) in enumerate(sb_picks):
+            if sk == key:
+                sb_tiles_map[p_idx] = seg[min(len(seg) - 1, int(sf * len(seg)))].copy()
+
+        # Crossfade tail of previous chapter into head of current chapter
+        if c_idx > 0:
             for k in range(xf):
                 alpha = float(k + 1) / float(xf + 1)
-                proc.stdin.write(cv2.addWeighted(seg[len(seg) - xf + k], 1.0 - alpha, nxt[k], alpha, 0.0).tobytes())
+                blend = cv2.addWeighted(prev_tail[k], 1.0 - alpha, seg[k], alpha, 0.0)
+                proc.stdin.write(memoryview(np.ascontiguousarray(blend)))
                 total_frames += 1
+
+        start_i = xf if c_idx > 0 else 0
+        end_i = len(seg) - xf if c_idx < n_ch - 1 else len(seg)
+        for fi in range(start_i, end_i):
+            proc.stdin.write(memoryview(np.ascontiguousarray(seg[fi])))
+            total_frames += 1
+
+        prev_tail = [seg[i].copy() for i in range(end_i, len(seg))] if c_idx < n_ch - 1 else []
+        seg_out = (end_i - start_i) + (xf if c_idx < n_ch - 1 else 0)
 
         slot_s = int(round((seg_out / float(fps)) * sr))
         lead_s = int(round(0.35 * sr))
@@ -424,15 +501,20 @@ def assemble_cinema_v2_4min(scratch: Path, pkg_dir: Path, *, fps: int = 24) -> d
             slot[lead_s : lead_s + nc] = pcm[:nc]
         audio_chunks.append(slot)
 
+        del seg
+        gc.collect()
+
+    sb_tiles = [sb_tiles_map[i] for i in range(len(sb_picks))]
+
     proc.stdin.close()
     if proc.wait() != 0:
-        raise RuntimeError("ffmpeg failed encoding ACM TOG v2 4-min video")
+        raise RuntimeError("ffmpeg failed encoding HermiteIPC ACM TOG video")
 
     with wave.open(str(tmp_a), "wb") as wf:
         wf.setnchannels(2); wf.setsampwidth(2); wf.setframerate(sr)
         wf.writeframes(np.vstack(audio_chunks).tobytes())
 
-    final_mp4 = pkg_dir / "HermiteTwin_Uni_ACM_TOG_Supplementary_Video_4Min.mp4"
+    final_mp4 = pkg_dir / "HermiteIPC_ACM_TOG_Supplementary_Video.mp4"
     subprocess.run(
         [
             str(FFMPEG_BIN), "-y",
@@ -445,13 +527,20 @@ def assemble_cinema_v2_4min(scratch: Path, pkg_dir: Path, *, fps: int = 24) -> d
     tmp_v.unlink(missing_ok=True)
     tmp_a.unlink(missing_ok=True)
 
-    # Save crisp 3x4 visual verification storyboard (12 tiles!)
+    # Save crisp 3x4 visual verification storyboard (12 tiles!) + key full-res QA PNGs!
     sb = Image.new("RGB", (4 * 480, 3 * 270), (255, 255, 255))
     for idx, tile in enumerate(sb_tiles[:12]):
         r, c = divmod(idx, 4)
         sb.paste(Image.fromarray(cv2.resize(tile, (480, 270), interpolation=cv2.INTER_AREA)), (c * 480, r * 270))
-    sb_p = pkg_dir / "tog_v2_4min_storyboard_3x4.png"
+    sb_p = pkg_dir / "tog_v3_hermiteipc_storyboard_3x4.png"
     sb.save(str(sb_p))
+
+    qa_dir = pkg_dir / "video_v3_qa"
+    qa_dir.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(sb_tiles[0]).save(str(qa_dir / "qa_01_intro.png"))
+    Image.fromarray(sb_tiles[3]).save(str(qa_dir / "qa_04a_hero3_overhand_knot.png"))
+    Image.fromarray(sb_tiles[9]).save(str(qa_dir / "qa_10_coltraro_fold.png"))
+    Image.fromarray(sb_tiles[11]).save(str(qa_dir / "qa_12_outro.png"))
 
     out = {
         "final_mp4": str(final_mp4),
@@ -461,7 +550,7 @@ def assemble_cinema_v2_4min(scratch: Path, pkg_dir: Path, *, fps: int = 24) -> d
         "size_mb": round(final_mp4.stat().st_size / (1024 * 1024), 2),
         "wall_time_s": round(time.perf_counter() - t0, 2),
     }
-    (pkg_dir / "tog_cinema_v2_summary.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
+    (pkg_dir / "tog_cinema_v3_summary.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
     print(json.dumps(out, indent=2), flush=True)
     return out
 
