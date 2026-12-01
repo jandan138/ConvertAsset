@@ -22,28 +22,34 @@ PAPER_DIR = REPO_ROOT / "paper"
 ANONYMOUS_README = """# HermiteTwin-Uni — Anonymous Verification Code Package (ACM TOG Submission)
 
 This anonymized archive contains the core `HermiteTwin-Uni` Warp CUDA + PyTorch + `ipctk` solver
-library and the full 42-test automated verification suite accompanying our ACM Transactions on Graphics submission.
+library and the full 48-test automated verification suite accompanying our ACM Transactions on Graphics submission.
 
 ## Directory Layout
 - `convert_asset/hermitetwin_uni/`: Unified C1-Hermite Brazier hollow-rod solver (`rod_brazier_warp.py`),
-  2D bicubic Kirchhoff-Love tension-field shell solver (`shell_kl_warp.py`), monolithic sparse Newton-IPC
-  solver (`sparse_solver_v2.py`), Adaptive Dyadic Curved-Trajectory Conservative CCD & proxy contact
-  (`ipctk_c1_contact.py`), anisotropic C1-3DGS renderer (`gsplat_c1_renderer.py`), implicit adjoint SysID
-  (`real_to_sim_sysid.py`), independent locking-free 3D cylindrical thin-shell reference
-  (`baselines/cylindrical_shell3d_reference.py`), faithful two-phase Cosserat-Laplacian hollow-tube baseline
-  (`baselines/li2010_elastic_tube_baseline.py`), and real-world benchmark modules (`real_benchmarks/`).
-- `tests/test_hermitetwin_uni_*.py`: 42 automated unit and integration tests covering Warp-PyTorch
-  zero-copy bridges, analytical gradient vs. central finite-difference checks (< 1e-5), Theorem 1 exact
-  zero-bias Brazier limit point (dM/dk = 0, C1 transition at zeta_s = 0.56, analytical flat-ribbon floor lam_f = (2/3)*(h/R)^2,
-  Calladine-Vlasov shell gradient stiffness, analytical n >= 3 crown-denting compliance) and exact SO(2) material-twist
-  invariance, Theorem 2 Peano curved-trajectory CCD bounds (0 violations), |dtheta| < pi wrap rejection,
-  BC ramp certification, and adversarial curved-arc tunneling prevention, locking-free 3D cylindrical shell
-  calibration & zero-locking verification at nu = 0.45, faithful Li et al. (CGF 2010) Cosserat-Laplacian
-  baseline parity & 3-olive barb equilibrium, scale-invariant E = 200 GPa zero-tuning validation on
-  Tanaka & Noguchi (2006), Eq. (2) deformable outer-wall indenter contact gradients (< 1e-6 FD) and 3D shell
-  indentation, 3-olive barb self-locking & mu=0 falsification, 1D-1D & 1D-2D zero-penetration IPC,
-  anisotropic 3DGS autograd, dual 1D/2D calibrated EWA 3DGS photometric implicit adjoints (< 0.5% FD), and
-  Coltraro proxy contact.
+  2D bicubic Kirchhoff-Love exact arbitrary-nu 3-regime Pipkin-Steigmann shell solver (`shell_kl_warp.py`),
+  monolithic sparse Newton-IPC solver (`sparse_solver_v2.py`), Adaptive Dyadic Curved-Trajectory Conservative
+  CCD (with total SO(3) psi < pi guard) & exact O(N_rings) Bishop parallel-transport contact adjoint
+  (`ipctk_c1_contact.py`), multi-step implicit Backward-Euler dynamic adjoint (`dynamic_adjoint.py`),
+  anisotropic C1-3DGS renderer (`gsplat_c1_renderer.py`), implicit adjoint SysID (`real_to_sim_sysid.py`),
+  independent locking-free 3D cylindrical thin-shell reference (`baselines/cylindrical_shell3d_reference.py`),
+  faithful ELBOW31-style p=6 nonlinear Fourier pipe baseline (`baselines/elbow31_fourier_tube_baseline.py`),
+  faithful two-phase Cosserat-Laplacian hollow-tube baseline (`baselines/li2010_elastic_tube_baseline.py`),
+  same-backend Warp CUDA GPU DER & Grinspun C0 Discrete Shells baselines (`baselines/warp_c0_and_der_gpu.py`),
+  and real-world benchmark modules (`real_benchmarks/`).
+- `tests/test_hermitetwin_uni_*.py`: 48 automated unit and integration tests covering Warp-PyTorch
+  zero-copy bridges, exact arbitrary-nu three-regime Pipkin-Steigmann FD parity (< 1e-6 at nu=0.35),
+  exact O(N_rings) Bishop parallel-transport contact adjoint (< 1e-6 FD), Theorem 1 exact zero-bias Brazier
+  limit point (dM/dk = 0, C1 transition at zeta_s = 0.56, analytical flat-ribbon floor lam_f = (2/3)*(h/R)^2,
+  Calladine-Vlasov shell gradient stiffness, analytical n >= 3 crown-denting compliance) and exact SO(2)
+  material-twist invariance, Theorem 2 Peano curved-trajectory CCD bounds (0 violations), |dtheta| < pi and
+  max_p psi_p < pi wrap rejection, BC ramp certification, and adversarial curved-arc tunneling prevention,
+  locking-free 3D cylindrical shell calibration, ELBOW31-style Fourier pipe baseline parity & inner-wall
+  inversion check, Li et al. (CGF 2010) Cosserat-Laplacian baseline parity, native Warp CUDA GPU DER and
+  Grinspun C0 Discrete Shells FD parity (< 1e-7), scale-invariant E = 200 GPa zero-tuning validation on
+  Tanaka & Noguchi (2006), Eq. (2) deformable outer-wall indenter contact gradients (< 1e-6 FD), 3-olive barb
+  self-locking & mu=0 falsification, 1D-1D & 1D-2D zero-penetration IPC, multi-step dynamic Backward-Euler
+  BPTT adjoints (20-step 1D & 15-step 2D), anisotropic 3DGS autograd, dual 1D/2D calibrated EWA 3DGS
+  photometric implicit adjoints (< 0.5% FD), and Coltraro proxy contact.
 
 ## Environment & Reproduction
 Requires Python 3.12+, CUDA-capable GPU, `warp-lang >= 1.19`, `torch`, `scipy`, `ipctk >= 1.6`, `pytest`.
@@ -52,7 +58,7 @@ Requires Python 3.12+, CUDA-capable GPU, `warp-lang >= 1.19`, `torch`, `scipy`, 
 pytest -v tests/test_hermitetwin_uni_*.py
 ```
 
-Expected output: `42 passed` (real-dataset tests automatically skip cleanly if external datasets are not downloaded locally).
+Expected output: `48 passed` (real-dataset tests automatically skip cleanly if external datasets are not downloaded locally).
 """
 
 

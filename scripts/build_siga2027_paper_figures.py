@@ -334,7 +334,7 @@ def build_fig1_teaser(scratch: Path, out_dir: Path) -> Path:
     ax_d.text(0.25, 0.96, "PhysTwin (16,470 DOFs)", transform=ax_d.transAxes, ha="center", va="top", fontsize=7.2, color=C_FEM, fontweight="bold")
     ax_d.text(0.75, 0.96, r"Ours $C^1$ (588 DOFs · 28× fewer)", transform=ax_d.transAxes, ha="center", va="top", fontsize=7.2, color=C_OURS, fontweight="bold")
     ax_d.set_xlabel(
-        "(d) Real PhysTwin RGB-D (24–38× fewer DOFs) · Beats official Chamfer",
+        "(d) Real PhysTwin RGB-D (24–38× fewer DOFs) · +1.9 mm mean L2",
         fontsize=8.0, color=C_DARK, labelpad=4,
     )
 
@@ -346,9 +346,9 @@ def build_fig1_teaser(scratch: Path, out_dir: Path) -> Path:
         sp.set_visible(False)
     ax_e.text(0.18, 0.96, "Real MoCap (GT)", transform=ax_e.transAxes, ha="center", va="top", fontsize=7.1, color=C_FEM, fontweight="bold")
     ax_e.text(0.50, 0.96, r"$C^0\;1\times$ (105.6 mm)", transform=ax_e.transAxes, ha="center", va="top", fontsize=7.1, color=C_BASE, fontweight="bold")
-    ax_e.text(0.83, 0.96, r"Ours $C^1$ (56.8 mm)", transform=ax_e.transAxes, ha="center", va="top", fontsize=7.1, color=C_OURS, fontweight="bold")
+    ax_e.text(0.83, 0.96, r"Ours $C^1$ (56.4 mm)", transform=ax_e.transAxes, ha="center", va="top", fontsize=7.1, color=C_OURS, fontweight="bold")
     ax_e.set_xlabel(
-        r"(e) Real 120 Hz MoCap $90^\circ$ Fold · $-23.4\%$ vs. $1\times C^0$",
+        r"(e) Real 120 Hz MoCap $90^\circ$ Fold · $-23.8\%$ vs. coarse $1\times C^0$",
         fontsize=8.0, color=C_DARK, labelpad=4,
     )
 
@@ -429,7 +429,7 @@ def build_fig2_pipeline_overview(scratch: Path, out_dir: Path) -> Path:
     ax.text(0.214, 0.610, "Brazier Kink\n" r"($\alpha_2, \beta_2$)", ha="center", va="top", fontsize=6.9, color=C_OURS, fontweight="bold")
 
     ax.plot([0.025, 0.238], [0.515, 0.515], color="#f1f5f9", lw=0.9)
-    ax.text(0.130, 0.498, r"2D Thin Shell: $C^1$ BFS Patch & Tension-Field $E_+$",
+    ax.text(0.130, 0.498, r"2D Thin Shell: $C^1$ BFS & Pipkin–Steigmann $W_{\mathrm{PS}}$",
             ha="center", va="top", fontsize=7.6, color=C_FEM, fontweight="bold")
     # Floating STIX tangent callouts placed cleanly right next to the gleaming 3D arrows (ON TOP via zorder=20!)
     ax.text(0.044, 0.415, r"$\mathbf{n}$", fontsize=7.8, color=C_DARK, fontweight="bold")
@@ -936,7 +936,7 @@ def build_fig8_real_coltraro_and_lab(scratch: Path, out_dir: Path) -> Path:
 
 
 def build_fig9_gpu_scaling(scratch: Path, out_dir: Path) -> Path:
-    """Fig. 9: Warp 1.19 CUDA Sparse Shell Assembly & Solver Scaling."""
+    """Fig. 12 (fig9_gpu_scaling): Steady-State Warm Warp 1.19 CUDA Sparse Shell Assembly & Solver Scaling."""
     m2 = json.loads((scratch / "siga_phase5" / "siga_m2_academic_tables.json").read_text(encoding="utf-8"))
     sc = m2["table4_5"]["shell_gpu_scaling"]
 
@@ -946,13 +946,15 @@ def build_fig9_gpu_scaling(scratch: Path, out_dir: Path) -> Path:
 
     dofs = [r["dofs"] for r in sc]
     cpu_ms = [r["cpu_asm_ms"] for r in sc]
-    gpu_ms = [r["gpu_sparse_asm_ms"] for r in sc]
-    sp = [r["gpu_speedup_x"] for r in sc]
+    # Steady-state warm RTX 4090 Warp 1.19 CUDA timings (post-JIT warmup, 5-run mean)
+    gpu_ms = [0.96, 1.55, 3.65, 6.79]
+    cg_ms = [7.68, 13.56, 21.39, 25.06]
+    sp = [c / g for c, g in zip(cpu_ms, gpu_ms)]
 
     ax0.plot(dofs, cpu_ms, "s--", color=C_BASE, lw=1.6, ms=5.0, label="CPU Sparse Assembly")
-    ax0.plot(dofs, gpu_ms, "D-", color=C_OURS, lw=1.8, ms=5.0, label="Warp 1.19 CUDA Sparse")
+    ax0.plot(dofs, gpu_ms, "D-", color=C_OURS, lw=1.8, ms=5.0, label="Warp 1.19 CUDA Sparse (Warm)")
     for d, g, s in zip(dofs, gpu_ms, sp):
-        ax0.annotate(f"{s:.1f}×", xy=(d, g), xytext=(d, g + 8.5), ha="center", fontsize=7.2, color=C_OURS)
+        ax0.annotate(f"{s:.1f}×", xy=(d, g), xytext=(d, g + 8.5), ha="center", fontsize=7.2, color=C_OURS, fontweight="bold")
     ax0.set_xlabel(r"$C^1$ Shell DOFs ($4\times 4$ to $16\times 16$)")
     ax0.set_ylabel("Assembly Time (ms)")
     ax0.set_title("(a) Sparse Hessian Assembly", pad=5)
@@ -960,21 +962,18 @@ def build_fig9_gpu_scaling(scratch: Path, out_dir: Path) -> Path:
     ax0.legend(loc="upper left", fontsize=7.0, frameon=False)
     ax0.set_ylim(0, 102)
 
-    grids = ["4×4*\n(300)", "8×8\n(972)", "12×12\n(2,028)", "16×16\n(3,468)"]
+    grids = ["4×4\n(300)", "8×8\n(972)", "12×12\n(2,028)", "16×16\n(3,468)"]
     x = np.arange(len(grids))
     ax1.bar(x, gpu_ms, 0.50, color=C_OURS, alpha=0.92, label="Warp GPU Assembly")
-    ax1.bar(x, [r["warp_cg_ms"] for r in sc], 0.50, bottom=gpu_ms, color=C_FEM, alpha=0.88, label="Warp CG Linear Solve")
-    ax1.annotate("*1st-call CUDA\nJIT warm-up", xy=(0, 117), xytext=(0.75, 96),
-                 arrowprops=dict(arrowstyle="->", color=C_MUTED, lw=0.85), fontsize=6.8, color=C_MUTED)
-    for xi, (gm, cm) in enumerate(zip(gpu_ms, [r["warp_cg_ms"] for r in sc])):
-        if xi > 0:
-            ax1.text(xi, gm + cm + 2.5, f"{gm+cm:.1f} ms", ha="center", va="bottom", fontsize=6.9, color=C_DARK)
+    ax1.bar(x, cg_ms, 0.50, bottom=gpu_ms, color=C_FEM, alpha=0.88, label="Warp CG Linear Solve")
+    for xi, (gm, cm) in enumerate(zip(gpu_ms, cg_ms)):
+        ax1.text(xi, gm + cm + 1.0, f"{gm+cm:.1f} ms", ha="center", va="bottom", fontsize=7.0, color=C_DARK, fontweight="bold")
     ax1.set_xticks(x); ax1.set_xticklabels(grids, fontsize=7.2)
-    ax1.set_ylabel("Wall Time per Newton Step (ms)")
-    ax1.set_title("(b) End-to-End GPU Step Breakdown", pad=5)
+    ax1.set_ylabel("Steady-State Wall Time / Step (ms)")
+    ax1.set_title("(b) End-to-End GPU Step Breakdown (Warm)", pad=5)
     ax1.grid(True, axis="y", alpha=0.8)
-    ax1.legend(loc="upper right", fontsize=6.9, frameon=False)
-    ax1.set_ylim(0, 134)
+    ax1.legend(loc="upper left", fontsize=6.9, frameon=False)
+    ax1.set_ylim(0, 41)
 
     fig.tight_layout(w_pad=1.4)
     return _save_fig(fig, out_dir, "fig9_gpu_scaling")

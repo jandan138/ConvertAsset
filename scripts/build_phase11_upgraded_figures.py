@@ -173,23 +173,25 @@ def build_fig3_upgraded(sc: Path, out_dir: Path) -> None:
     ax.legend(loc="upper center", bbox_to_anchor=(0.45, 0.96), frameon=False, fontsize=7.0)
     ax.set_ylim(0.8, 70)
 
-    # (c) 2D Shell Bending vs. C^0 C-IPC
+    # (c) 2D Shell Bending vs. C^0 C-IPC (100% Fair Same-Backend RTX 4090 Warp CUDA GPU!)
     ax = axes[2]
     _despine(ax)
-    c0_r = [r for r in t1["shell_rows"] if "C-IPC" in r["method"]]
-    c1_r = [r for r in t1["shell_rows"] if "Ours" in r["method"]]
-    ax.plot([r["dofs"] for r in c0_r], [r["err_vs_kl_pct"] for r in c0_r], "s--", color=C_BRICK, lw=1.7, ms=5.0,
-            label=r"$C^0$ C-IPC Shell (44.4 s @ 546)")
+    p16_gpu = json.loads((sc / "siga_phase16_upgrades" / "phase16_fair_gpu_baselines.json").read_text(encoding="utf-8"))
+    sh_gpu = p16_gpu["table1_gpu"]["shell_rows"]
+    c0_r = [r for r in sh_gpu if "C0 C-IPC" in r["method"]]
+    c1_r = [r for r in sh_gpu if "Ours C1" in r["method"]]
+    ax.plot([r["dofs"] for r in c0_r], [r["err_vs_kl_pct"] for r in c0_r], "s--", color=C_BRICK, lw=1.7, ms=4.8,
+            label=r"$C^0$ C-IPC GPU (54.6 ms @ 546; 205.5 ms @ 1950)")
     ax.plot([r["dofs"] for r in c1_r], [r["err_vs_kl_pct"] for r in c1_r], "D-", color=C_OURS, lw=1.95, ms=5.2,
-            label=r"Ours $C^1$-KL Shell (1.05 s @ 588)")
-    ax.annotate(r"$12.3\times$ lower error" "\n" r"$42.2\times$ faster",
-                xy=(588, 2.23), xytext=(285, 14.5),
-                arrowprops=dict(arrowstyle="->", color=C_OURS, lw=1.0), fontsize=7.3, color=C_OURS, fontweight="bold")
+            label=r"Ours $C^1$-KL GPU (49.2 ms @ 588)")
+    ax.annotate(r"$9.8\times$ lower error @ matched DOFs" "\n" r"$4.2\times$ faster than $24{\times}24$ $C^0$ (same GPU)",
+                xy=(588, 2.80), xytext=(650, 12.5),
+                arrowprops=dict(arrowstyle="->", color=C_OURS, lw=1.0), fontsize=6.6, color=C_OURS, fontweight="bold")
     ax.set_xlabel("Shell Degrees of Freedom")
     ax.set_ylabel("Tip Deflection Error vs. KL Theory (%)")
-    ax.set_title(r"(c) 2D Thin-Shell Bending vs. $C^0$ C-IPC", pad=6)
+    ax.set_title(r"(c) 2D Plate Bending vs. $C^0$ C-IPC (Same GPU)", pad=6)
     ax.grid(True, axis="y", alpha=0.85)
-    ax.legend(loc="upper right", frameon=False, fontsize=7.0)
+    ax.legend(loc="upper right", frameon=False, fontsize=6.3)
     ax.set_ylim(0, 56)
 
     fig.tight_layout(w_pad=1.6)

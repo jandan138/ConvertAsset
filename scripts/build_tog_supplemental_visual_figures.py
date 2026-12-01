@@ -189,8 +189,8 @@ def build_figS1(sc: Path, out_dir: Path) -> None:
         ),
         (
             fig_dir / "fig2_1b_shell_patch_white.png",
-            r"(b) $C^1$ Shell & Tension Field",
-            r"$\mathbf{S} = \gamma_c \mathbf{S}_{\mathrm{StVK}} + D_m(1-\gamma_c)\mathbf{P}_+(\mathbf{E})$",
+            r"(b) $C^1$ Shell & Exact Pipkin–Steigmann",
+            r"$\mathbf{S} = \gamma_c \mathbf{S}_0 + (1-\gamma_c)\mathbf{S}_{\mathrm{PS}}(\mathbf{E})$",
             "Eqs. (S5)–(S8)",
             C_STEEL,
         ),
@@ -714,7 +714,7 @@ def build_figS7(sc: Path, out_dir: Path) -> None:
     ov.plot([left_m, left_m], [0.946, 0.964], color=C_OURS, lw=3.2, solid_capstyle="butt")
     ov.text(left_m + 0.009, 0.955, r"(a) Coltraro (IJRR 2025) Zero-Shot $90^\circ$ Tabletop Fold — Real 120 Hz MoCap (Blue) vs. Grinspun $C^0$ (Red) vs. Ours $C^1$ (Green)",
             ha="left", va="center", fontsize=8.8, fontweight="bold", color=C_DARK)
-    ov.text(right_m, 0.955, r"Mean $-23.4\%$ RMSE vs. $1\times\,C^0$", ha="right", va="center", fontsize=8.2, fontweight="bold", color=C_OURS)
+    ov.text(right_m, 0.955, r"Mean $-23.8\%$ RMSE vs. coarse $1\times\,C^0$", ha="right", va="center", fontsize=8.2, fontweight="bold", color=C_OURS)
     for c_idx, tl in enumerate([r"$t=0.00$ (Approach)", r"$t=0.32$ (Contact)", r"$t=0.67$ (Crease Buckling)", r"$t=1.00$ ($90^\circ$ Fold)"]):
         ov.text(left_m + c_idx * (w4 + gap4) + 0.5 * w4, 0.930, tl, ha="center", va="top", fontsize=7.8, color=C_MUTED)
 
@@ -724,7 +724,7 @@ def build_figS7(sc: Path, out_dir: Path) -> None:
     ov.plot([left_m, left_m], [0.643, 0.661], color=C_STEEL, lw=3.2, solid_capstyle="butt")
     ov.text(left_m + 0.009, 0.652, r"(b) Coltraro (IJRR 2025) Zero-Shot $\pm 50^\circ$ Bilateral Twist — Smooth Helical Shear Without Triangular Hinge Lock",
             ha="left", va="center", fontsize=8.8, fontweight="bold", color=C_DARK)
-    ov.text(right_m, 0.652, r"Dominates $C^0\;1\times\text{–}4\times$ ($10.5\text{–}35\times$ faster)", ha="right", va="center", fontsize=8.0, fontweight="bold", color=C_STEEL)
+    ov.text(right_m, 0.652, r"Dominates $C^0\;1\times\text{–}6\times$ (up to $4.6\times$ faster, same GPU)", ha="right", va="center", fontsize=8.0, fontweight="bold", color=C_STEEL)
     for c_idx, tl in enumerate([r"$t=0.00$ (Flat)", r"$t=0.34$ ($\pm 17^\circ$)", r"$t=0.68$ ($\pm 34^\circ$)", r"$t=1.00$ ($\pm 50^\circ$ Peak)"]):
         ov.text(left_m + c_idx * (w4 + gap4) + 0.5 * w4, 0.628, tl, ha="center", va="top", fontsize=7.8, color=C_MUTED)
 

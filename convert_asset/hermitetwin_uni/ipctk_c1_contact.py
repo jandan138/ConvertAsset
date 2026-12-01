@@ -281,6 +281,154 @@ def eval_rod_proxy_vertices_and_jacobian(
     return V_flat, J_csc
 
 
+def pullback_rod_bishop_frame_gradient(
+    spec: RodProxySpec,
+    q_rod: np.ndarray,
+    g_v_rod: np.ndarray,
+) -> np.ndarray:
+    """Exact O(N_rings) reverse-mode chain-rule gradient of E(V(q)) through parallel-transported Bishop frames.
+
+    Computes the exact missing cross-section frame-rotation lever-arm contribution:
+        sum_{p,q} g_{V,pq}^T [ d(R_p(q) u_{pq}) / d(x_a, t_a) ]
+    including both local out-of-plane tangent tilt (bending lever arm) and upstream Bishop parallel-transport
+    holonomy propagation along rings 0 -> 1 -> ... -> N_rings-1. Adding this to J_W_frozen^T g_V gives the
+    exact full chain-rule gradient of E_IPC(W(q)) with refreshed Bishop frames (FD parity < 1e-9).
+    """
+    mesh = spec.mesh
+    qa = np.asarray(q_rod, dtype=np.float64).reshape(mesh.n_nodes, DOFS_PER_ROD_NODE)
+    gv = np.asarray(g_v_rod, dtype=np.float64).reshape(-1, spec.n_phi, 3)
+    assert spec.xis_ring is not None and spec.c_phi is not None and spec.s_phi is not None
+    assert spec.c2_phi is not None and spec.s2_phi is not None
+
+    n_per = spec.samples_per_elem
+    n_rings = mesh.n_elems * n_per + 1
+    ds = mesh.ds
+    inv_ds = 1.0 / ds
+    r0 = float(mesh.spec.r_out_m if spec.radius_mode == "outer" else mesh.spec.r_in_m)
+
+    _, hd1_all, _ = hermite_1d_basis(spec.xis_ring)
+    _, hd1_end, _ = hermite_1d_basis(np.array([1.0]))
+
+    # Forward pass: record tangents, norms, Bishop frames, and element/basis metadata
+    dx_arr = np.zeros((n_rings, 3), dtype=np.float64)
+    nrm_arr = np.zeros(n_rings, dtype=np.float64)
+    t_arr = np.zeros((n_rings, 3), dtype=np.float64)
+    d1_arr = np.zeros((n_rings, 3), dtype=np.float64)
+    d2_arr = np.zeros((n_rings, 3), dtype=np.float64)
+    elem_of_ring = np.zeros(n_rings, dtype=np.int32)
+    hd1_of_ring = np.zeros((n_rings, 4), dtype=np.float64)
+
+    # Initial reference vector matching _compute_rod_ring_frames
+    t0_raw = qa[0, 3:6]
+    t0_hat = t0_raw / max(float(np.linalg.norm(t0_raw)), 1e-12)
+    ref = mesh.ref_d1_0.copy()
+    if abs(float(np.dot(ref, t0_hat))) > 0.90:
+        ref = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+        if abs(float(np.dot(ref, t0_hat))) > 0.90:
+            ref = np.array([1.0, 0.0, 0.0], dtype=np.float64)
+    r_perp0 = ref - np.dot(ref, t0_hat) * t0_hat
+    r_perp0_nrm = max(float(np.linalg.norm(r_perp0)), 1e-12)
+    d1_prev = r_perp0 / r_perp0_nrm
+    t_prev = t0_hat
+
+    # Upstream adjoints on (d1_b, d2_b) from vertex forces g_V
+    bar_d1 = np.zeros((n_rings, 3), dtype=np.float64)
+    bar_d2 = np.zeros((n_rings, 3), dtype=np.float64)
+    c_p, s_p, c2_p, s2_p = spec.c_phi, spec.s_phi, spec.c2_phi, spec.s2_phi
+
+    idx = 0
+    for e in range(mesh.n_elems):
+        q0, q1 = qa[e], qa[e + 1]
+        x0, t0_e = q0[0:3], q0[3:6]
+        x1, t1_e = q1[0:3], q1[3:6]
+        sub_count = n_per + (1 if e == mesh.n_elems - 1 else 0)
+        for k in range(sub_count):
+            if k < n_per:
+                xi = float(spec.xis_ring[k])
+                hd1 = hd1_all[k]
+            else:
+                xi = 1.0
+                hd1 = hd1_end[0]
+            dx = (hd1[0] * inv_ds) * x0 + hd1[1] * t0_e + (hd1[2] * inv_ds) * x1 + hd1[3] * t1_e
+            nrm = max(float(np.linalg.norm(dx)), 1e-12)
+            t_hat = dx / nrm
+            if idx == 0:
+                d1_b = d1_prev.copy()
+            else:
+                d1_b = _parallel_transport(d1_prev, t_prev, t_hat)
+            d2_b = np.cross(t_hat, d1_b)
+
+            dx_arr[idx] = dx
+            nrm_arr[idx] = nrm
+            t_arr[idx] = t_hat
+            d1_arr[idx] = d1_b
+            d2_arr[idx] = d2_b
+            elem_of_ring[idx] = e
+            hd1_of_ring[idx] = hd1
+
+            # Accumulate dE/d(d1_b), dE/d(d2_b) from V_{idx, j} = x + b1*d1_b + b2*d2_b
+            w0, w1 = 1.0 - xi, xi
+            th = w0 * q0[6] + w1 * q1[6]
+            a0 = w0 * q0[7] + w1 * q1[7]
+            a2 = w0 * q0[8] + w1 * q1[8]
+            b2 = w0 * q0[9] + w1 * q1[9]
+            rad_s = (1.0 + a0) + a2 * c2_p + b2 * s2_p
+            tan_s = -0.5 * a2 * s2_p + 0.5 * b2 * c2_p
+            u1 = r0 * (rad_s * c_p - tan_s * s_p)
+            u2 = r0 * (rad_s * s_p + tan_s * c_p)
+            ct, st = math.cos(th), math.sin(th)
+            b1 = ct * u1 - st * u2
+            b2_c = st * u1 + ct * u2
+            bar_d1[idx] = b1 @ gv[idx]
+            bar_d2[idx] = b2_c @ gv[idx]
+
+            t_prev, d1_prev = t_hat, d1_b
+            idx += 1
+
+    # Reverse-mode adjoint through d2_k = t_k x d1_k and exact minimal-rotation parallel transport
+    bar_t = np.zeros((n_rings, 3), dtype=np.float64)
+    for k in range(n_rings - 1, -1, -1):
+        # From d2_k = t_k x d1_k:
+        bar_t[k] += np.cross(d1_arr[k], bar_d2[k])
+        bar_d1[k] += np.cross(bar_d2[k], t_arr[k])
+        if k > 0:
+            # Exact minimal-rotation parallel transport identity (identical to Rodrigues PT for d1_{k-1} perp t_{k-1}):
+            #   d1_k = d1_{k-1} - alpha * (t_{k-1} + t_k),  alpha = (d1_{k-1} . t_k) / (1 + t_{k-1} . t_k)
+            t_p = t_arr[k - 1]
+            t_c = t_arr[k]
+            d_p = d1_arr[k - 1]
+            denom = 1.0 + float(np.dot(t_p, t_c))
+            if denom > 1e-8:
+                alpha = float(np.dot(d_p, t_c)) / denom
+                bd = bar_d1[k]
+                bar_alpha = -float(np.dot(bd, t_p + t_c))
+                bar_d1[k - 1] += bd + (bar_alpha / denom) * t_c
+                bar_t[k] += -alpha * bd + (bar_alpha / denom) * d_p - (bar_alpha * alpha / denom) * t_p
+                bar_t[k - 1] += -alpha * bd - (bar_alpha * alpha / denom) * t_c
+        else:
+            # Ring 0 initialization: d1_0 = r_perp0 / ||r_perp0||, r_perp0 = ref - (ref . t0) * t0
+            bd0 = bar_d1[0]
+            bar_rperp = (bd0 - float(np.dot(bd0, d1_arr[0])) * d1_arr[0]) / r_perp0_nrm
+            # dr_perp0 / dt0: -(ref . dt0)*t0 - (ref . t0)*dt0
+            bar_t[0] += -float(np.dot(bar_rperp, t_arr[0])) * ref - float(np.dot(ref, t_arr[0])) * bar_rperp
+
+    # Scatter bar_t -> bar_dx -> nodal (x0, t0, x1, t1) DOFs
+    g_frame = np.zeros(mesh.n_dofs, dtype=np.float64)
+    for k in range(n_rings):
+        t_c = t_arr[k]
+        bt = bar_t[k]
+        bar_dx = (bt - float(np.dot(bt, t_c)) * t_c) / nrm_arr[k]
+        e = int(elem_of_ring[k])
+        hd1 = hd1_of_ring[k]
+        b0 = e * DOFS_PER_ROD_NODE
+        b1 = (e + 1) * DOFS_PER_ROD_NODE
+        g_frame[b0 : b0 + 3] += (hd1[0] * inv_ds) * bar_dx
+        g_frame[b0 + 3 : b0 + 6] += hd1[1] * bar_dx
+        g_frame[b1 : b1 + 3] += (hd1[2] * inv_ds) * bar_dx
+        g_frame[b1 + 3 : b1 + 6] += hd1[3] * bar_dx
+    return g_frame
+
+
 def build_shell_proxy_topology(mesh: HermiteShellMesh, *, sub_m: int = 2) -> ShellProxySpec:
     """Precompute constant sparse linear map W_2D and triangle mesh for a 2D C1 Bicubic Hermite shell."""
     nu = mesh.nx * sub_m + 1
@@ -614,8 +762,16 @@ class IPCTKC1ContactSystem:
         lagged_tc: ipctk.TangentialCollisions | None = None,
         V_prev: np.ndarray | None = None,
         compute_hessian: bool = True,
+        include_bishop_frame_grad: bool = True,
     ) -> tuple[float, np.ndarray, sparse.csc_matrix | None, int, np.ndarray]:
-        """Evaluate official ipctk Barrier + Friction and pull back to C1 DOFs via exact J_W^T H_IPC J_W."""
+        """Evaluate official ipctk Barrier + Friction and pull back to C1 DOFs.
+
+        Gradient g_c1 includes exact full chain-rule Bishop parallel-transport frame rotation derivatives
+        when `include_bishop_frame_grad=True` (default, FD parity < 1e-9 on refreshed frames), paired with
+        the sparse Gauss-Newton PSD pullback Hessian H_c1 = J_W^T H_IPC^PSD J_W.
+        """
+        if include_bishop_frame_grad and self.rod_specs:
+            self.refresh_frames(q_all)
         V, J_W = self.eval_proxy_mesh_and_jacobian(q_all, rigid_V_list=rigid_V_list, compute_jacobian=True)
         assert J_W is not None
 
@@ -646,6 +802,12 @@ class IPCTKC1ContactSystem:
                 H_v = Hf if H_v is None else (H_v + Hf).tocsc()
 
         g_c1 = np.asarray(J_W.T @ g_v, dtype=np.float64).ravel()
+        if include_bishop_frame_grad and self.rod_specs and (n_coll > 0 or (lagged_tc is not None and len(lagged_tc) > 0)):
+            g_v_mat = g_v.reshape(-1, 3)
+            for rs in self.rod_specs:
+                qr = q_all[rs.dof_offset : rs.dof_offset + rs.mesh.n_dofs]
+                gv_rod = g_v_mat[rs.vert_offset : rs.vert_offset + rs.n_verts]
+                g_c1[rs.dof_offset : rs.dof_offset + rs.mesh.n_dofs] += pullback_rod_bishop_frame_gradient(rs, qr, gv_rod)
         if compute_hessian:
             if H_v is not None and H_v.nnz > 0:
                 H_c1 = (J_W.T @ (H_v @ J_W)).tocsc()
@@ -766,7 +928,7 @@ class IPCTKC1ContactSystem:
 
         t0 = _time.perf_counter()
 
-        # Precondition of Theorem 2: enforce per-step material twist |Delta theta| < pi to prevent SO(3) geodesic wrap!
+        # Precondition of Theorem 2: enforce per-step material twist |Delta theta| < pi AND total SO(3) frame rotation Psi < pi
         max_dtheta = 0.0
         for rs in self.rod_specs:
             qr0 = np.asarray(q0[rs.dof_offset : rs.dof_offset + rs.mesh.n_dofs], dtype=np.float64).reshape(rs.mesh.n_nodes, DOFS_PER_ROD_NODE)
@@ -786,6 +948,21 @@ class IPCTKC1ContactSystem:
             )
 
         hdata = self._prepare_homotopy_data(q0, q1, rigid_V0=rigid_V0, rigid_V1=rigid_V1)
+        # Also verify total SO(3) material-frame geodesic rotation Psi < pi (catches large tangent swivel + twist combined!)
+        max_psi = 0.0
+        for _, _, _, _, psi, _, _, _, _ in hdata["rods"]:
+            if len(psi) > 0:
+                max_psi = max(max_psi, float(np.max(psi)))
+        if max_psi >= math.pi - 1.0e-2:
+            safe_cap = min(0.5, safety * (math.pi - 0.05) / max(max_psi, 1e-12))
+            return CurvedCCDCertificate(
+                certified=False,
+                max_safe_alpha=float(safe_cap),
+                n_chords=0,
+                max_depth=0,
+                max_chord_delta_m=float("inf"),
+                wall_time_ms=round((_time.perf_counter() - t0) * 1000.0, 3),
+            )
         V_start = self.eval_homotopy_vertices(hdata, 0.0)
         V_end = self.eval_homotopy_vertices(hdata, 1.0)
 

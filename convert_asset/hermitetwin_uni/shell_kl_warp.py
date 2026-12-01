@@ -92,33 +92,41 @@ if _HAS_WARP:
             S22 = cm * (E22 + nu * E11) * w
             S12 = cm * (one - nu) * E12 * w
         else:
-            # SO(3)-invariant C1 Pipkin-Steigmann Tension-Field membrane energy (full tension, softened textile compression!)
+            # Exact arbitrary-nu C1-smooth SO(3)-invariant Pipkin (1986) / Steigmann (1990) tension-field membrane energy:
+            #   Regime 1 (Taut,     lam2 + nu*lam1 >= 0): W = W0(E)  [full biaxial StVK including exact 2*nu*lam1*lam2]
+            #   Regime 2 (Wrinkled, lam1 > 0 > lam2 + nu*lam1): W = gamma_c*W0(E) + (1-gamma_c)*0.5*E*h*lam1^2
+            #            where E*h = cm*(1 - nu^2), exact C1 across BOTH boundaries (lam2 + nu*lam1 = 0 and lam1 = 0)!
+            #   Regime 3 (Slack,    lam1 <= 0): W = gamma_c*W0(E)
             tr_e = E11 + E22
             d_e = E11 - E22
             delta = wp.sqrt(d_e * d_e + wp.float64(4.0) * E12 * E12 + wp.float64(1.0e-20))
             lam1 = half * (tr_e + delta)
             lam2 = half * (tr_e - delta)
-            l1p = wp.max(lam1, zero)
-            l2p = wp.max(lam2, zero)
-            P11 = zero
-            P22 = zero
-            P12 = zero
-            if lam2 >= zero:
-                P11 = E11
-                P22 = E22
-                P12 = E12
+            w0 = half * cm * (E11 * E11 + E22 * E22 + two * nu * E11 * E22 + two * (one - nu) * E12 * E12)
+            S0_11 = cm * (E11 + nu * E22)
+            S0_22 = cm * (E22 + nu * E11)
+            S0_12 = cm * (one - nu) * E12
+            if lam2 + nu * lam1 >= zero:
+                w_mem = w0
+                S11 = S0_11 * w
+                S22 = S0_22 * w
+                S12 = S0_12 * w
             elif lam1 > zero:
+                omc = one - comp_scale
+                c_uni = cm * (one - nu * nu) * omc
                 alpha_p = lam1 / delta
                 P11 = alpha_p * (E11 - lam2)
                 P22 = alpha_p * (E22 - lam2)
                 P12 = alpha_p * E12
-            omc = one - comp_scale
-            w_base = half * cm * comp_scale * (E11 * E11 + E22 * E22 + two * nu * E11 * E22 + two * (one - nu) * E12 * E12)
-            w_pos = half * cm * omc * (l1p * l1p + l2p * l2p)
-            w_mem = w_base + w_pos
-            S11 = cm * (comp_scale * (E11 + nu * E22) + omc * P11) * w
-            S22 = cm * (comp_scale * (E22 + nu * E11) + omc * P22) * w
-            S12 = cm * (comp_scale * (one - nu) * E12 + omc * P12) * w
+                w_mem = comp_scale * w0 + half * c_uni * lam1 * lam1
+                S11 = (comp_scale * S0_11 + c_uni * P11) * w
+                S22 = (comp_scale * S0_22 + c_uni * P22) * w
+                S12 = (comp_scale * S0_12 + c_uni * P12) * w
+            else:
+                w_mem = comp_scale * w0
+                S11 = comp_scale * S0_11 * w
+                S22 = comp_scale * S0_22 * w
+                S12 = comp_scale * S0_12 * w
 
         wp.atomic_add(energy_mem_out, 0, w * w_mem)
         dWm_da1 = a1 * S11 + a2 * S12
@@ -335,22 +343,25 @@ if _HAS_WARP:
             delta = wp.sqrt(d_e * d_e + wp.float64(4.0) * E12 * E12 + wp.float64(1.0e-20))
             lam1 = half * (tr_e + delta)
             lam2 = half * (tr_e - delta)
-            P11 = zero
-            P22 = zero
-            pos_frac = zero
-            if lam2 >= zero:
-                P11 = E11
-                P22 = E22
-                pos_frac = one
+            S0_11 = cm * (E11 + nu * E22)
+            S0_22 = cm * (E22 + nu * E11)
+            if lam2 + nu * lam1 >= zero:
+                S11 = S0_11
+                S22 = S0_22
+                cm_eff = cm
             elif lam1 > zero:
+                omc = one - comp_scale
+                c_uni = cm * (one - nu * nu) * omc
                 alpha_p = lam1 / delta
                 P11 = alpha_p * (E11 - lam2)
                 P22 = alpha_p * (E22 - lam2)
-                pos_frac = half
-            omc = one - comp_scale
-            S11 = cm * (comp_scale * (E11 + nu * E22) + omc * P11)
-            S22 = cm * (comp_scale * (E22 + nu * E11) + omc * P22)
-            cm_eff = cm * (comp_scale + omc * pos_frac)
+                S11 = comp_scale * S0_11 + c_uni * P11
+                S22 = comp_scale * S0_22 + c_uni * P22
+                cm_eff = cm * (comp_scale + omc * half * (one - nu * nu))
+            else:
+                S11 = comp_scale * S0_11
+                S22 = comp_scale * S0_22
+                cm_eff = cm * comp_scale
 
         s11_pos = wp.max(S11, zero) * w
         s22_pos = wp.max(S22, zero) * w

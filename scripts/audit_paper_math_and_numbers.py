@@ -37,11 +37,15 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
 
     braz = json.loads((scratch_root / "siga_phase11_rigor" / "phase11_brazier_verification.json").read_text(encoding="utf-8"))
     ccd = json.loads((scratch_root / "siga_phase11_rigor" / "phase11_curved_ccd_stress.json").read_text(encoding="utf-8"))
-    colt = json.loads((scratch_root / "siga_phase13_upgrades" / "phase13_coltraro_expanded_pareto.json").read_text(encoding="utf-8"))
     p12 = json.loads((scratch_root / "siga_phase12_validation" / "phase12_independent_tube_validation.json").read_text(encoding="utf-8"))
     p13n = json.loads((scratch_root / "siga_phase13_upgrades" / "phase13_nomura_outer_wall_and_shell3d.json").read_text(encoding="utf-8"))
     p13g = json.loads((scratch_root / "siga_phase13_upgrades" / "phase13_real_3dgs_phystwin.json").read_text(encoding="utf-8"))
     li15 = json.loads((scratch_root / "siga_phase15_li2010" / "phase15_li2010_benchmarks.json").read_text(encoding="utf-8"))
+    p16e = json.loads((scratch_root / "siga_phase16_upgrades" / "phase16_elbow31_showdown.json").read_text(encoding="utf-8"))
+    p16g = json.loads((scratch_root / "siga_phase16_upgrades" / "phase16_fair_gpu_baselines.json").read_text(encoding="utf-8"))
+    p16a = json.loads((scratch_root / "siga_phase16_upgrades" / "phase16_dynamic_adjoint.json").read_text(encoding="utf-8"))
+    p16d = json.loads((scratch_root / "siga_phase16_upgrades" / "phase16_dense_3dgs.json").read_text(encoding="utf-8"))
+    shell_py = (repo_root / "convert_asset" / "hermitetwin_uni" / "shell_kl_warp.py").read_text(encoding="utf-8")
 
     print("=== 1. Formula-to-Code Algebraic Parity ===")
     _check("p_al = a2 * (k1 * k1 - k2 * k2) + wp.float64(2.0) * b2 * k1 * k2" in rod_py,
@@ -54,12 +58,16 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
            "Zero flipped (kappa_2^2 - kappa_1^2) signs in main.tex & supplemental.tex", failures)
     _check(r"- 2\beta_2 \kappa_1 \kappa_2" not in main_tex and r"- 2\beta_2 \kappa_1 \kappa_2" not in supp_tex,
            "Zero broken SO(2) (-2*beta2*k1*k2) signs in main.tex & supplemental.tex", failures)
-    _check(r"\max(\lambda_1, 0)^2 + \max(\lambda_2, 0)^2" in main_tex and r"\mathbf{P}_+(\bE)" in supp_tex,
-           "2D tension-field shell equations match shell_kl_warp.py byte-for-byte", failures)
-    _check(r"|\theta_i(1) - \theta_i(0)| < \pi" in main_tex and r"|\theta_i(1) - \theta_i(0)| < \pi" in supp_tex,
-           "Theorem 2 non-wrapping twist precondition |dtheta| < pi stated in both PDFs", failures)
+    _check("lam2 + nu * lam1" in shell_py and r"\lambda_2 + \nu\lambda_1 \ge 0" in main_tex and r"\lambda_2 + \nu\lambda_1 \ge 0" in supp_tex,
+           "2D exact arbitrary-nu 3-regime Pipkin-Steigmann equations match shell_kl_warp.py byte-for-byte", failures)
+    _check("pullback_rod_bishop_frame_gradient" in ipc_py and r"\bg_{\mathrm{Bishop}}" in main_tex and r"\bg_{\mathrm{Bishop}}" in supp_tex,
+           "Exact O(N_rings) Bishop parallel-transport contact adjoint present in code and both PDFs", failures)
+    _check(r"|\theta_i(1) - \theta_i(0)| < \pi" in main_tex and r"\max_p \psi_p < \pi" in main_tex and r"\max_p \psi_p < \pi" in supp_tex,
+           "Theorem 2 non-wrapping twist |dtheta| < pi AND total SO(3) psi_p < pi stated in both PDFs", failures)
     _check("Li, Hao and Leow, Wee Kheng and Chiu, Ing-Sh" in bib_text and "Haolun" not in bib_text,
            "references.bib has exact verified author 'Li, Hao' (zero 'Haolun')", failures)
+    _check("Borr" in bib_text and "Fontana" not in bib_text and "Tracking Cloth Deformation" in bib_text,
+           "references.bib has exact verified Coltraro (IJRR 2025) metadata (zero 'Josep Fontana')", failures)
 
     # Verify numerical calculus of written piecewise-C^1 Brazier theorem
     x_crit = 8.0 / 27.0
@@ -107,6 +115,8 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
     fem_err = f"{braz['curves']['fine_3d_tet_fem']['rel_err_vs_brazier_pct']:.2f}"
     der_err = f"{braz['curves']['classic_der']['rel_err_pct']:.2f}"
     spd_err = f"{braz['curves']['old_biased_spd_exact']['rel_err_pct']:.2f}"
+    c_gpu = p16g["coltraro_gpu"]
+    t1_gpu = p16g["table1_gpu"]
     for tok, desc in [
         (kink_err, "Brazier kink_exact 0.23% err"),
         (fem_err, "Brazier 10,560-tet FEM +102.97% err"),
@@ -115,20 +125,29 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
         ("0/100", "Curved CCD 0/100 adversarial tunneling"),
         ("100/100", "Naive linear CCD 100/100 adversarial tunneling"),
         (f"{ccd['part_c_production_overhead']['ccd_overhead_pct']:.2f}", "Curved CCD 4.97% live overhead"),
-        (f"{colt['mean_pareto_c0']['1x']['mean_twist_rmse_mm']:.2f}", "Coltraro C0 1x twist 39.79"),
-        (f"{colt['mean_pareto_c0']['4x']['mean_twist_rmse_mm']:.2f}", "Coltraro C0 4x twist 38.77"),
-        (f"{colt['mean_pareto_c1']['c1_1x_proxy']['mean_twist_rmse_mm']:.2f}", "Coltraro C1 1x twist 38.42"),
-        (f"{colt['mean_pareto_c1']['c1_1x_proxy_tf']['mean_twist_rmse_mm']:.2f}", "Coltraro C1 1x+TF twist 37.58"),
-        (f"{colt['mean_pareto_c1']['c1_2x_proxy']['mean_twist_rmse_mm']:.2f}", "Coltraro C1 2x twist 36.67"),
-        (f"{colt['mean_pareto_c0']['1x']['mean_fold_rmse_mm']:.2f}", "Coltraro C0 1x fold 52.58"),
-        (f"{colt['mean_pareto_c0']['4x']['mean_fold_rmse_mm']:.2f}", "Coltraro C0 4x fold 35.26"),
-        (f"{colt['mean_pareto_c1']['c1_1x_proxy_tf']['mean_fold_rmse_mm']:.2f}", "Coltraro C1 1x+TF fold 40.26"),
-        (f"{colt['per_fabric']['denim']['c1']['c1_1x_proxy_tf']['fold_rmse_mm']:.2f}", "Coltraro Denim C1 fold 24.12"),
-        (f"{colt['per_fabric']['polyester']['c1']['c1_1x_proxy_tf']['fold_rmse_mm']:.2f}", "Coltraro Polyester C1 fold 56.81"),
-        (f"{colt['mean_pareto_c1']['c1_2x_proxy_tf']['mean_twist_rmse_mm']:.2f}", "Phase 13 Coltraro C1 2x+TF twist 35.33"),
-        (f"{colt['per_fabric']['denim']['c1']['c1_2x_proxy_tf']['fold_rmse_mm']:.2f}", "Phase 13 Coltraro Denim C1 2x+TF fold 23.82"),
-        (f"{colt['mean_full_lay_c1']['c1_1x_proxy_tf']['mean_full_lay_rmse_mm']:.2f}", "Phase 13 Coltraro Full-Lay C1 1x+TF 105.67"),
-        ("42/42", "Automated 42/42 GPU/CPU tests"),
+        (f"{p16e['canonical_free']['peak_moment_nm']*1e3:.2f}", "Phase 16 ELBOW31 canonical peak 20.66 mN*m"),
+        (f"{abs(p16e['canonical_free']['min_bore_gap_mm_overall']):.2f}", "Phase 16 ELBOW31 canonical inner-wall inversion -2.15 mm"),
+        (f"{p16e['tanaka_clamped']['peak_moment_nm']:,.1f}".replace(",", "{,}"), "Phase 16 ELBOW31 Tanaka peak 7,147.6 N*m"),
+        (f"{abs(p16e['tanaka_clamped']['min_bore_gap_mm_overall']):.2f}", "Phase 16 ELBOW31 Tanaka inner-wall inversion -1.62 mm"),
+        (f"{t1_gpu['shell_rows'][2]['err_vs_kl_pct']:.2f}", "Phase 16 Table 1C C0 12x12 GPU 27.55%"),
+        (f"{t1_gpu['shell_rows'][2]['time_ms']:.1f}", "Phase 16 Table 1C C0 12x12 GPU 54.6 ms"),
+        (f"{t1_gpu['shell_rows'][7]['err_vs_kl_pct']:.2f}", "Phase 16 Table 1C Ours 6x6 GPU 2.80%"),
+        (f"{t1_gpu['shell_rows'][7]['time_ms']:.1f}", "Phase 16 Table 1C Ours 6x6 GPU 49.2 ms"),
+        (f"{c_gpu['summary_c0']['1x']['twist_mean_mm']:.2f}", "Coltraro C0-GPU 1x twist 39.79"),
+        (f"{c_gpu['summary_c0']['6x']['twist_mean_mm']:.2f}", "Coltraro C0-GPU 6x twist 38.39"),
+        (f"{c_gpu['summary_c0']['6x']['twist_mean_ms']:.1f}", "Coltraro C0-GPU 6x twist 56.7 ms/f"),
+        (f"{c_gpu['summary_c1']['c1_1x_proxy_tf']['twist_mean_mm']:.2f}", "Coltraro C1 1x+TF (Exact PS) twist 37.36"),
+        (f"{c_gpu['summary_c1']['c1_1x_proxy_tf']['twist_mean_ms']:.1f}", "Coltraro C1 1x+TF twist 12.2 ms/f"),
+        (f"{c_gpu['summary_c1']['c1_2x_proxy_tf']['twist_mean_mm']:.2f}", "Coltraro C1 2x+TF (Exact PS) twist 35.64"),
+        (f"{c_gpu['summary_c1']['c1_2x_proxy_tf']['twist_mean_ms']:.1f}", "Coltraro C1 2x+TF twist 36.3 ms/f"),
+        (f"{c_gpu['summary_c1']['c1_1x_proxy_tf']['fold_mean_mm']:.2f}", "Coltraro C1 1x+TF (Exact PS) fold 40.05"),
+        (f"{c_gpu['per_fabric']['denim']['c1']['c1_2x_proxy_tf']['fold_rmse_mm']:.2f}", "Coltraro Denim C1 2x+TF fold 23.65"),
+        (f"{c_gpu['summary_c1']['c1_1x_proxy_tf']['full_lay_mean_mm']:.2f}", "Coltraro Full-Lay C1 1x+TF 108.70"),
+        (f"{p16d['hollow_tube_3072gs']['modes']['aniso_c1']['novel_psnr_db']:.2f}", "Phase 16 Dense Tube 3072GS PSNR 29.33"),
+        (f"{p16d['woven_cloth_4096gs']['modes']['aniso_c1']['novel_psnr_db']:.2f}", "Phase 16 Dense Cloth 4096GS PSNR 28.24"),
+        ("0.00000", "Phase 16 20-step 1D dynamic adjoint 0.00000% FD"),
+        ("2.05", "Phase 16 Dynamic SysID 2.05x speedup vs Nelder-Mead"),
+        ("48/48", "Automated 48/48 GPU/CPU tests"),
         (f"{p12['canonical_silicone_tube']['locking_free_3d_shell']['m_peak_mnm']:.2f}", "Phase 12 10,476-DOF 3D shell peak 20.23"),
         (f"{p12['canonical_silicone_tube']['locking_free_3d_shell']['post_buckling_drop_pct']:.1f}", "Phase 12 3D shell drop 64.3%"),
         (f"{p12['canonical_silicone_tube']['ours_210dof_clamped_ends']['post_buckling_drop_pct']:.1f}", "Phase 14 Canonical rod deep drop 67.9%"),
@@ -162,15 +181,22 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
         ("100/100", "Supplement Linear CCD 100/100"),
         ("4.97", "Supplement 4.97% live CCD overhead"),
         ("3.53", "Supplement adversarial Curved CCD 3.53s disclosure"),
+        ("20.66", "Supplement Phase 16 ELBOW31 canonical peak 20.66"),
+        ("2.15", "Supplement Phase 16 ELBOW31 canonical inversion -2.15 mm"),
+        ("7,147.6", "Supplement Phase 16 ELBOW31 Tanaka peak 7,147.6"),
+        ("1.62", "Supplement Phase 16 ELBOW31 Tanaka inversion -1.62 mm"),
         ("18.72", "Supplement reconciled single_lift_cloth_1 Chamfer 18.72"),
         ("55.59", "Supplement reconciled single_lift_cloth_1 L2 55.59"),
-        ("36.67", "Supplement Coltraro C1 2x twist 36.67"),
-        ("35.33", "Supplement Phase 13 Coltraro C1 2x+TF twist 35.33"),
-        ("23.82", "Supplement Phase 13 Coltraro Denim C1 2x+TF fold 23.82"),
-        ("105.67", "Supplement Phase 13 Coltraro Full-Lay C1 1x+TF 105.67"),
-        ("40.26", "Supplement Coltraro C1 1x+TF fold 40.26"),
-        ("52.58", "Supplement Coltraro C0 1x fold 52.58"),
-        ("35.26", "Supplement Coltraro C0 4x fold 35.26"),
+        ("38.39", "Supplement Phase 16 Coltraro C0-GPU 6x twist 38.39"),
+        ("37.36", "Supplement Phase 16 Coltraro C1 1x+TF twist 37.36"),
+        ("35.64", "Supplement Phase 16 Coltraro C1 2x+TF twist 35.64"),
+        ("23.65", "Supplement Phase 16 Coltraro Denim C1 2x+TF fold 23.65"),
+        ("108.70", "Supplement Phase 16 Coltraro Full-Lay C1 1x+TF 108.70"),
+        ("40.05", "Supplement Phase 16 Coltraro C1 1x+TF fold 40.05"),
+        ("56.35", "Supplement Phase 16 Coltraro Polyester C1 1x+TF fold 56.35"),
+        ("29.33", "Supplement Phase 16 Dense Tube 3072GS PSNR 29.33"),
+        ("28.24", "Supplement Phase 16 Dense Cloth 4096GS PSNR 28.24"),
+        ("0.00000", "Supplement Phase 16 20-step 1D dynamic adjoint 0.00000% FD"),
         ("20.23", "Supplement Phase 12 3D shell peak 20.23"),
         ("7,143.3", "Supplement Phase 14 Tanaka zero-tuning clamped peak 7,143.3"),
         ("6,977.2", "Supplement Phase 14 Tanaka zero-tuning free peak 6,977.2"),
@@ -182,22 +208,24 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
         ("0.7785", "Supplement Phase 15 PhysTwin Cam2 novel No-F SSIM 0.7785"),
         ("0.0064", "Supplement Phase 13 1D RGB adjoint err 0.0064%"),
         ("0.0738", "Supplement Phase 13 2D RGB adjoint err 0.0738%"),
-        ("42-test", "Supplement 42-test GPU archive"),
+        ("48-test", "Supplement 48-test GPU archive"),
     ]:
         _check(tok in supp_tex, f"supplemental.tex contains verified value {tok} ({desc})", failures)
 
     print("\n=== 3. Zero Stale Numbers & Zero Anonymity / Conference Leaks ===")
     stale_patterns = [
-        (r"23\.9\\%|23\.9%", "stale -23.9% Coltraro fold"),
-        (r"\b52\.85\b", "stale 52.85 C0 fold"),
-        (r"\b40\.24\b", "stale 40.24 C1 fold"),
-        (r"\b57\.66\b|\b57\.7\b", "stale 57.66/57.7 Polyester fold"),
-        (r"27/27|27-test|32/32|32-test|34/34|34-test|36/36|36-test|38/38|38-test", "stale test count"),
+        (r"23\.9\\%|23\.9%|23\.4\\%|23\.4%", "stale -23.9%/-23.4% Coltraro fold"),
+        (r"\b52\.85\b|\b40\.24\b|\b40\.26\b|\b37\.58\b|\b35\.33\b|\b56\.81\b|\b57\.66\b|\b57\.7\b", "stale pre-Phase-16 Coltraro RMSE"),
+        (r"\b498\.0\b|\b485\.4\b|\b436\.6\b|\b276\.8\b|\b258\.2\b|\b247\.1\b|\b181\.0\b|\b10\.5\\times", "stale CPU-vs-GPU Coltraro timings"),
+        (r"\b44,?423\.3\b|44\.4\\?,?\s*s|42\.2\\times|\b18,?092\.2\b|18\.1\\?,?\s*s", "stale CPU-vs-GPU Table 1 timings"),
+        (r"27/27|27-test|32/32|32-test|34/34|34-test|36/36|36-test|38/38|38-test|42/42|42-test", "stale test count"),
         (r"19\.07\\?,?\s*mm|\b18\.10\b|\b56\.05\b|\b55\.14\b", "stale unreconciled single_lift_cloth_1 numbers"),
         (r"\+3\.42", "stale +3.42 dB (should be +3.43 dB)"),
         (r"\b30\.24\b|\b20\.86\b|\b41\.18\b|\b6,?970\.1\b", "stale Phase 12/13 pre-Vlasov tube numbers"),
         (r"\b35\.80\b|\b0\.7903\b", "stale Phase 14 pre-crown-dent/3-mode-3DGS numbers"),
         (r"mass-spring/shell rings", "stale Li (2010) mischaracterization"),
+        (r"Beats official Chamfer|photorealistic", "stale overclaim phrasing"),
+        (r"main Table~3|main Table 3", "stale main Table 3 cross-ref (PhysTwin is now Table 4)"),
     ]
     for pat, label in stale_patterns:
         _check(re.search(pat, main_tex) is None, f"main.tex free of {label}", failures)
@@ -224,7 +252,12 @@ def audit_all(repo_root: Path, scratch_root: Path) -> int:
             cited_keys.add(k.strip())
     missing = sorted(cited_keys - bib_keys)
     _check(len(missing) == 0, f"All {len(cited_keys)} \\cite keys exist in references.bib (missing={missing})", failures)
-    for req_key in ["li2010elastic", "ferguson2021rigid", "ferguson2023highorder", "tanaka2006brazier", "nomura2026bending", "martin2010unified", "brazier1927flexure", "coltraro2025cloth", "jiang2025phystwin"]:
+    for req_key in [
+        "li2010elastic", "hibbitt1981elbow", "karamanos2002bending", "silvestre2007gbt",
+        "chen2021fine", "meng2026bspline", "ferguson2021rigid", "ferguson2023highorder",
+        "tanaka2006brazier", "nomura2026bending", "martin2010unified", "brazier1927flexure",
+        "coltraro2025cloth", "jiang2025phystwin",
+    ]:
         _check(req_key in cited_keys, f"Required citation '\\cite{{{req_key}}}' actively cited in main.tex", failures)
 
     # Ensure zero stray markdown backticks in LaTeX!

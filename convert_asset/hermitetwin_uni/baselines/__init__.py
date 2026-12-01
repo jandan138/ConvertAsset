@@ -22,6 +22,10 @@ from .fem3d_tet_warp import (
     TetFEMResult,
     build_multilayer_hollow_tube_tet_mesh,
 )
+from .elbow31_fourier_tube_baseline import (
+    Elbow31Config,
+    Elbow31FourierTubeBaseline,
+)
 from .li2010_elastic_tube_baseline import (
     Li2010ElasticTubeBaseline,
     Li2010TubeSurfaceMesh,
@@ -34,6 +38,8 @@ __all__ = [
     "DERBaselineResult",
     "DERRodMesh",
     "DiscreteElasticRodBaseline",
+    "Elbow31Config",
+    "Elbow31FourierTubeBaseline",
     "HollowTetMesh3D",
     "Li2010ElasticTubeBaseline",
     "Li2010TubeSurfaceMesh",
